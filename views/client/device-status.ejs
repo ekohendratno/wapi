@@ -384,11 +384,15 @@
     $("#qrError").hide();
     $("#qrErrorMsg").text('Gagal memuat QR Code.');
 
-    const url = `/session/scan?key=${key}` + (force ? '&force=1' : '');
+    const url = `/session/scan?key=${encodeURIComponent(key)}` + (force ? '&force=1' : '');
 
     $.ajax({
       url: url,
       method: "GET",
+      headers: {
+        "X-CSRF-Token":
+          document.querySelector('meta[name="csrf-token"]')?.content || "",
+      },
       success: function (response) {
         if (response.status && response.qr) {
           $("#qrcode")

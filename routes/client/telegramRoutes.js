@@ -1,6 +1,6 @@
 const express = require("express");
 const router = express.Router();
-const { authMiddleware } = require("../../lib/Utils.js");
+const { authMiddleware, safeErrorMessage } = require("../../lib/Utils.js");
 
 module.exports = ({ telegramManager }) => {
   router.get("/", authMiddleware, async (req, res) => {
@@ -37,7 +37,7 @@ module.exports = ({ telegramManager }) => {
       });
     } catch (error) {
       console.error("Telegram bot save error:", error);
-      res.status(error.output?.statusCode || 500).json({ status: false, message: error.message });
+      res.status(error.output?.statusCode || 500).json({ status: false, message: safeErrorMessage(error) });
     }
   });
 
@@ -47,7 +47,7 @@ module.exports = ({ telegramManager }) => {
       res.json({ status: true, message: "Webhook Telegram berhasil dipasang.", data: result });
     } catch (error) {
       console.error("Telegram webhook set error:", error);
-      res.status(error.output?.statusCode || 500).json({ status: false, message: error.message });
+      res.status(error.output?.statusCode || 500).json({ status: false, message: safeErrorMessage(error) });
     }
   });
 
@@ -57,7 +57,7 @@ module.exports = ({ telegramManager }) => {
       res.json({ status: true, data: result });
     } catch (error) {
       console.error("Telegram webhook info error:", error);
-      res.status(error.output?.statusCode || 500).json({ status: false, message: error.message });
+      res.status(error.output?.statusCode || 500).json({ status: false, message: safeErrorMessage(error) });
     }
   });
 
@@ -67,7 +67,7 @@ module.exports = ({ telegramManager }) => {
       res.json({ status: true, message: "Telegram bot dinonaktifkan." });
     } catch (error) {
       console.error("Telegram bot disable error:", error);
-      res.status(error.output?.statusCode || 500).json({ status: false, message: error.message });
+      res.status(error.output?.statusCode || 500).json({ status: false, message: safeErrorMessage(error) });
     }
   });
 
@@ -81,7 +81,7 @@ module.exports = ({ telegramManager }) => {
       res.json({ status: true, message: "Telegram bot berhasil dihapus." });
     } catch (error) {
       console.error("Telegram bot delete error:", error);
-      res.status(error.output?.statusCode || 500).json({ status: false, message: error.message });
+      res.status(error.output?.statusCode || 500).json({ status: false, message: safeErrorMessage(error) });
     }
   });
 
@@ -96,7 +96,7 @@ module.exports = ({ telegramManager }) => {
       res.json({ status: true, message: "Pesan Telegram terkirim.", data: result });
     } catch (error) {
       console.error("Telegram send error:", error);
-      res.status(error.output?.statusCode || 500).json({ status: false, message: error.message });
+      res.status(error.output?.statusCode || 500).json({ status: false, message: safeErrorMessage(error) });
     }
   });
 
@@ -111,7 +111,7 @@ module.exports = ({ telegramManager }) => {
       res.json({ status: true, message: "Kode share Telegram dibuat.", data: result });
     } catch (error) {
       console.error("Telegram share create error:", error);
-      res.status(error.output?.statusCode || 500).json({ status: false, message: error.message });
+      res.status(error.output?.statusCode || 500).json({ status: false, message: safeErrorMessage(error) });
     }
   });
 
@@ -121,7 +121,7 @@ module.exports = ({ telegramManager }) => {
       res.json({ status: true, message: "Share Telegram diterima.", data: result });
     } catch (error) {
       console.error("Telegram share accept error:", error);
-      res.status(error.output?.statusCode || 500).json({ status: false, message: error.message });
+      res.status(error.output?.statusCode || 500).json({ status: false, message: safeErrorMessage(error) });
     }
   });
 
@@ -131,7 +131,7 @@ module.exports = ({ telegramManager }) => {
       res.json({ status: true, message: "Share Telegram dicabut." });
     } catch (error) {
       console.error("Telegram share revoke error:", error);
-      res.status(error.output?.statusCode || 500).json({ status: false, message: error.message });
+      res.status(error.output?.statusCode || 500).json({ status: false, message: safeErrorMessage(error) });
     }
   });
 

@@ -1,6 +1,6 @@
 const express = require("express");
 const router = express.Router();
-const { authMiddleware } = require("../../lib/Utils.js");
+const { authMiddleware, safeErrorMessage } = require("../../lib/Utils.js");
 
 module.exports = ({ sessionManager, deviceManager, billingManager }) => {
   router.get("/list", authMiddleware, async (req, res) => {
@@ -14,7 +14,7 @@ module.exports = ({ sessionManager, deviceManager, billingManager }) => {
       res.json({ status: true, data: subDevices });
     } catch (error) {
       console.error("Error fetching sub-devices:", error);
-      res.status(500).json({ status: false, message: error.message });
+      res.status(500).json({ status: false, message: safeErrorMessage(error) });
     }
   });
 
@@ -39,7 +39,7 @@ module.exports = ({ sessionManager, deviceManager, billingManager }) => {
       const statusCode = error.statusCode || 500;
       res.status(statusCode).json({
         status: false,
-        message: error.message,
+        message: safeErrorMessage(error),
         ...(error.data || {}),
       });
     }

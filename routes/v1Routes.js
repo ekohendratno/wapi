@@ -1,5 +1,6 @@
 const express = require("express");
 const router = express.Router();
+const { safeErrorMessage } = require("../lib/Utils.js");
 
 module.exports = ({ sessionManager, messageManager }) => {
   router.post("/message", async (req, res) => {
@@ -25,7 +26,7 @@ module.exports = ({ sessionManager, messageManager }) => {
       console.error("Error registering message:", error);
       res.status(500).json({
         status: "error",
-        message: error.message,
+        message: safeErrorMessage(error),
       });
     }
   });
@@ -52,7 +53,7 @@ module.exports = ({ sessionManager, messageManager }) => {
       );
       res.status(result.status ? 200 : 400).json(result);
     } catch (error) {
-      res.status(500).json({ status: false, message: error.message });
+      res.status(500).json({ status: false, message: safeErrorMessage(error) });
     }
   });
 

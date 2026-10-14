@@ -1,6 +1,6 @@
 const express = require("express");
 const router = express.Router();
-const { authMiddleware } = require("../../lib/Utils.js");
+const { authMiddleware, safeErrorMessage } = require("../../lib/Utils.js");
 
 module.exports = ({ pool } = {}) => {
   router.get("/", authMiddleware, async (req, res) => {
@@ -70,7 +70,7 @@ module.exports = ({ pool } = {}) => {
       res.json({ status: true });
     } catch (error) {
       console.error("Retry message error:", error);
-      res.status(500).json({ status: false, message: error.message });
+      res.status(500).json({ status: false, message: safeErrorMessage(error) });
     }
   });
 

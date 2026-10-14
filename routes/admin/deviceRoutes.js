@@ -1,6 +1,6 @@
 const express = require("express");
 const router = express.Router();
-const { authMiddleware } = require("../../lib/Utils.js");
+const { authMiddleware, safeErrorMessage } = require("../../lib/Utils.js");
 
 module.exports = ({ pool } = {}) => {
   router.get("/", authMiddleware, async (req, res) => {
@@ -152,7 +152,7 @@ module.exports = ({ pool } = {}) => {
       });
     } catch (error) {
       console.error("Admin update device error:", error);
-      res.status(500).json({ status: false, message: error.message || "Gagal update device." });
+      res.status(500).json({ status: false, message: safeErrorMessage(error, "Gagal update device.") });
     }
   });
 

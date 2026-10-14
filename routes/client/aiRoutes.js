@@ -1,6 +1,6 @@
 const express = require("express");
 const router = express.Router();
-const { authMiddleware } = require("../../lib/Utils.js");
+const { authMiddleware, safeErrorMessage } = require("../../lib/Utils.js");
 
 module.exports = ({ aiManager }) => {
   router.get("/", authMiddleware, async (req, res) => {
@@ -25,7 +25,7 @@ module.exports = ({ aiManager }) => {
     } catch (error) {
       console.error("AI settings save error:", error);
       const statusCode = error.output?.statusCode || 500;
-      res.status(statusCode).json({ status: false, message: error.message });
+      res.status(statusCode).json({ status: false, message: safeErrorMessage(error) });
     }
   });
 
@@ -36,7 +36,7 @@ module.exports = ({ aiManager }) => {
     } catch (error) {
       console.error("AI knowledge save error:", error);
       const statusCode = error.output?.statusCode || 500;
-      res.status(statusCode).json({ status: false, message: error.message });
+      res.status(statusCode).json({ status: false, message: safeErrorMessage(error) });
     }
   });
 
@@ -46,7 +46,7 @@ module.exports = ({ aiManager }) => {
       res.json({ status: true, message: "Knowledge berhasil dihapus." });
     } catch (error) {
       console.error("AI knowledge delete error:", error);
-      res.status(500).json({ status: false, message: error.message });
+      res.status(500).json({ status: false, message: safeErrorMessage(error) });
     }
   });
 
@@ -60,7 +60,7 @@ module.exports = ({ aiManager }) => {
       });
     } catch (error) {
       console.error("AI knowledge link sync error:", error);
-      res.status(500).json({ status: false, message: error.message });
+      res.status(500).json({ status: false, message: safeErrorMessage(error) });
     }
   });
 
@@ -71,7 +71,7 @@ module.exports = ({ aiManager }) => {
     } catch (error) {
       console.error("AI test error:", error);
       const statusCode = error.output?.statusCode || 500;
-      res.status(statusCode).json({ status: false, message: error.message });
+      res.status(statusCode).json({ status: false, message: safeErrorMessage(error) });
     }
   });
 

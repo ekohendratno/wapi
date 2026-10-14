@@ -1,5 +1,6 @@
 const express = require("express");
 const router = express.Router();
+const { safeErrorMessage } = require("../../lib/Utils.js");
 
 module.exports = ({ deviceManager }) => {
   // GET /client/webhook - Menampilkan halaman manajemen webhook
@@ -69,7 +70,7 @@ module.exports = ({ deviceManager }) => {
       res.json({ status: true, message: "Webhook URL updated successfully" });
     } catch (error) {
       console.error("Error updating webhook:", error);
-      res.status(500).json({ status: false, message: error.message });
+      res.status(500).json({ status: false, message: safeErrorMessage(error) });
     }
   });
 

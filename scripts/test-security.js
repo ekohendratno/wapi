@@ -1,0 +1,73 @@
+// Security-focused unit tests: session key validation + safe path containment.
+const assert = require("assert");
+const path = require("path");
+const { isValidSessionKey, safeErrorMessage } = require("../lib/Utils.js");
+
+let fail = 0;
+function ok(name, cond) {
+  console.log(`${cond ? "PASS" : "FAIL"}: ${name}`);
+  if (!cond) fail++;
+}
+
+// --- isValidSessionKey ---
+ok("valid hex key", isValidSessionKey("678b1aa4"));
+ok("valid with dash/underscore", isValidSessionKey("a-b_C-123"));
+ok("rejects path traversal", !isValidSessionKey("../../etc/passwd"));
+ok("rejects slash", !isValidSessionKey("a/b"));
+ok("rejects backslash", !isValidSessionKey("a\\b"));
+ok("rejects dot", !isValidSessionKey(".."));
+ok("rejects empty", !isValidSessionKey(""));
+ok("rejects non-string", !isValidSessionKey({}) && !isValidSessionKey(null));
+ok("rejects too long", !isValidSessionKey("a".repeat(65)));
+
+// --- safe path containment (mirrors SessionsManager._safeSessionPath) ---
+function safeSessionPath(folderSession, key) {
+  if (!isValidSessionKey(key)) return null;
+  const base = path.resolve(folderSession);
+  const target = path.resolve(base, key);
+  if (target !== base && !target.startsWith(base + path.sep)) return null;
+  return target;
+}
+const base = "./.sessions";
+const p1 = safeSessionPath(base, "678b1aa4");
+ok("safe path inside base", !!p1 && p1.startsWith(path.resolve(base)));
+ok("traversal via key returns null", safeSessionPath(base, "../../etc") === null);
+ok("traversal via nested key returns null", safeSessionPath(base, "a/../../b") === null);
+
+// --- safeErrorMessage hides internals in production ---
+const oldEnv = process.env.NODE_ENV;
+process.env.NODE_ENV = "production";
+ok(
+  "production hides internal error text",
+  safeErrorMessage(new Error("ER_BAD_DB_ERROR: column x")) ===
+    "Terjadi kesalahan pada server",
+);
+ok(
+  "production hides 5xx Boom text",
+  safeErrorMessage({ message: "DB exploded", output: { statusCode: 500 } }) ===
+    "Terjadi kesalahan pada server",
+);
+ok(
+  "production keeps 4xx validation text",
+  safeErrorMessage(
+    Object.assign(new Error("Aksi tidak valid."), { statusCode: 400 }),
+  ) === "Aksi tidak valid.",
+);
+ok(
+  "production keeps 4xx Boom text",
+  safeErrorMessage({ message: "Not found", output: { statusCode: 404 } }) ===
+    "Not found",
+);
+ok(
+  "missing message falls back",
+  safeErrorMessage(null, "fallback") === "fallback",
+);
+process.env.NODE_ENV = "development";
+ok(
+  "development exposes error text",
+  safeErrorMessage(new Error("boom")) === "boom",
+);
+process.env.NODE_ENV = oldEnv;
+
+console.log(fail === 0 ? "\nALL PASS" : `\n${fail} FAILED`);
+process.exit(fail === 0 ? 0 : 1);

@@ -1,6 +1,6 @@
 const express = require("express");
 const router = express.Router();
-const { authMiddleware } = require("../../lib/Utils.js");
+const { authMiddleware, safeErrorMessage } = require("../../lib/Utils.js");
 
 module.exports = (billingManager) => {
   router.get("/", authMiddleware, async (req, res) => {
@@ -50,7 +50,7 @@ module.exports = (billingManager) => {
       console.error("Error sending balance:", error.message);
       res.status(400).json({
         success: false,
-        message: error.message || "Gagal mengirim saldo.",
+        message: safeErrorMessage(error, "Gagal mengirim saldo."),
       });
     }
   });

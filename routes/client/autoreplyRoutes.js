@@ -1,6 +1,6 @@
 const express = require("express");
 const router = express.Router();
-const { authMiddleware } = require("../../lib/Utils.js");
+const { authMiddleware, safeErrorMessage } = require("../../lib/Utils.js");
 
 module.exports = ({ sessionManager, autoreplyManager, deviceManager }) => {
   router.get("/", authMiddleware, async (req, res) => {
@@ -37,7 +37,7 @@ module.exports = ({ sessionManager, autoreplyManager, deviceManager }) => {
       console.error("Error fetching auto-reply by ID:", error);
       res.status(error.isBoom ? error.output.statusCode : 500).json({
         status: false,
-        message: error.message || "Internal Server Error",
+        message: safeErrorMessage(error, "Internal Server Error"),
       });
     }
   });
@@ -79,7 +79,7 @@ module.exports = ({ sessionManager, autoreplyManager, deviceManager }) => {
     } catch (error) {
       res.status(500).json({
         status: false,
-        message: error.message,
+        message: safeErrorMessage(error),
       });
     }
   });
@@ -94,7 +94,7 @@ module.exports = ({ sessionManager, autoreplyManager, deviceManager }) => {
       const statusCode = error.output?.statusCode || 500;
       res.status(statusCode).json({
         status: false,
-        message: error.message,
+        message: safeErrorMessage(error),
       });
     }
   });

@@ -96,6 +96,19 @@ const sessionStore = new MySQLStore({}, pool); // pool is already created using 
 
 app.set("trust proxy", 1); // Aktifkan jika pakai Nginx/Cloudflare
 
+// SameSite cookie policy. "lax" keeps deep-links working; "strict" is the most
+// CSRF-resistant. "none" requires HTTPS and forces secure=true. Overridable via
+// COOKIE_SAMESITE for deployments that need cross-site cookies.
+const cookieSameSite = ["strict", "lax", "none"].includes(
+  String(process.env.COOKIE_SAMESITE || "").toLowerCase(),
+)
+  ? String(process.env.COOKIE_SAMESITE).toLowerCase()
+  : "lax";
+const cookieSecure =
+  process.env.NODE_ENV === "production" &&
+  (process.env.SERVER_URL?.startsWith("https") ||
+    process.env.FORCE_SECURE_COOKIE === "true");
+
 app.use(
   session({
     store: sessionStore,
@@ -103,13 +116,10 @@ app.use(
     resave: false,
     saveUninitialized: false,
     cookie: {
-      secure:
-        process.env.NODE_ENV === "production" &&
-        (process.env.SERVER_URL?.startsWith("https") ||
-          process.env.FORCE_SECURE_COOKIE === "true"),
+      secure: cookieSecure || cookieSameSite === "none",
       httpOnly: true,
       maxAge: 24 * 60 * 60 * 1000, // 24 jam
-      sameSite: "lax",
+      sameSite: cookieSameSite,
     },
     rolling: true,
     name: "wapi.sid", // Opsional: ganti nama cookie
@@ -411,7 +421,13 @@ app.get("/health", async (req, res) => {
     });
   } catch (err) {
     console.error("Health check failed:", err.message);
-    res.status(503).json({ status: "ERROR", error: err.message });
+    res.status(503).json({
+      status: "ERROR",
+      error:
+        process.env.NODE_ENV === "production"
+          ? "Service unavailable"
+          : err.message,
+    });
   }
 });
 

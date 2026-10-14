@@ -1,5 +1,6 @@
 const express = require("express");
 const router = express.Router();
+const { safeErrorMessage } = require("../lib/Utils.js");
 
 module.exports = ({ sessionManager, messageManager }) => {
   router.post("/send", async (req, res) => {
@@ -42,7 +43,7 @@ module.exports = ({ sessionManager, messageManager }) => {
       console.error("Failed to send messages:", error);
       return res.status(500).json({
         status: false,
-        message: error.message || "Internal server error.",
+        message: safeErrorMessage(error, "Internal server error."),
       });
     }
   });

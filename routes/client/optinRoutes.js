@@ -1,6 +1,6 @@
 const express = require("express");
 const router = express.Router();
-const { authMiddleware } = require("../../lib/Utils.js");
+const { authMiddleware, safeErrorMessage } = require("../../lib/Utils.js");
 
 module.exports = ({ messageManager, deviceManager }) => {
   router.get("/", authMiddleware, async (req, res) => {
@@ -54,7 +54,7 @@ module.exports = ({ messageManager, deviceManager }) => {
       res.json(result);
     } catch (error) {
       console.error("Error adding opt-in:", error);
-      res.status(500).json({ status: false, message: error.message });
+      res.status(500).json({ status: false, message: safeErrorMessage(error) });
     }
   });
 
@@ -98,7 +98,7 @@ module.exports = ({ messageManager, deviceManager }) => {
       });
     } catch (error) {
       console.error("Error importing opt-ins:", error);
-      res.status(500).json({ status: false, message: error.message });
+      res.status(500).json({ status: false, message: safeErrorMessage(error) });
     }
   });
 
@@ -115,7 +115,7 @@ module.exports = ({ messageManager, deviceManager }) => {
       console.error("Error syncing opt-ins from inbox:", error);
       res.status(500).json({
         status: false,
-        message: error.message || "Gagal sync jawaban opt-in.",
+        message: safeErrorMessage(error, "Gagal sync jawaban opt-in."),
       });
     }
   });
@@ -131,7 +131,7 @@ module.exports = ({ messageManager, deviceManager }) => {
       });
     } catch (error) {
       console.error("Error removing opt-in:", error);
-      res.status(500).json({ status: false, message: error.message });
+      res.status(500).json({ status: false, message: safeErrorMessage(error) });
     }
   });
 
@@ -146,7 +146,7 @@ module.exports = ({ messageManager, deviceManager }) => {
       });
     } catch (error) {
       console.error("Error removing opt-in:", error);
-      res.status(500).json({ status: false, message: error.message });
+      res.status(500).json({ status: false, message: safeErrorMessage(error) });
     }
   });
 
@@ -170,7 +170,7 @@ module.exports = ({ messageManager, deviceManager }) => {
       res.json({ status: true, message: "Berhasil diperbarui" });
     } catch (error) {
       console.error("Error updating opt-in:", error);
-      res.status(500).json({ status: false, message: error.message });
+      res.status(500).json({ status: false, message: safeErrorMessage(error) });
     }
   });
 

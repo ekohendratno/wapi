@@ -1,5 +1,6 @@
 const express = require("express");
 const router = express.Router();
+const { isValidSessionKey, safeErrorMessage } = require("../lib/Utils.js");
 
 module.exports = (sessionManager) => {
   const authMiddleware = (req, res, next) => {
@@ -9,9 +10,15 @@ module.exports = (sessionManager) => {
     next();
   };
 
-  router.get("/", (req, res) => {
+  router.get("/", authMiddleware, (req, res) => {
     try {
       const { key } = req.query;
+
+      if (key && !isValidSessionKey(String(key))) {
+        return res
+          .status(400)
+          .json({ status: false, message: "Invalid session key." });
+      }
 
       if (key) {
         const session = sessionManager.getSession(key);
@@ -47,8 +54,7 @@ module.exports = (sessionManager) => {
       console.error("Failed to retrieve session status:", error);
       res.status(500).json({
         status: false,
-        message: "Failed to retrieve session status.",
-        error: error.message,
+        message: safeErrorMessage(error, "Failed to retrieve session status."),
       });
     }
   });
@@ -60,6 +66,11 @@ module.exports = (sessionManager) => {
       return res
         .status(400)
         .json({ status: false, message: "Key is required." });
+    }
+    if (!isValidSessionKey(String(key))) {
+      return res
+        .status(400)
+        .json({ status: false, message: "Invalid session key." });
     }
     const session = sessionManager.getSession(key);
     if (!session) {
@@ -75,8 +86,7 @@ module.exports = (sessionManager) => {
       console.error("Failed to delete session folder:", error);
       return res.status(500).json({
         status: false,
-        message: "Failed to delete session folder.",
-        error: error.message,
+        message: safeErrorMessage(error, "Failed to delete session folder."),
       });
     }
 
@@ -88,7 +98,7 @@ module.exports = (sessionManager) => {
 
   // routes/sessionRoute.js
 
-  router.get("/scan", async (req, res) => {
+  router.get("/scan", authMiddleware, async (req, res) => {
     const { key } = req.query;
     let force =
       String(req.query.force || "").toLowerCase() === "true" ||
@@ -100,15 +110,25 @@ module.exports = (sessionManager) => {
         .json({ status: false, message: "Key is required." });
     }
 
+    if (!isValidSessionKey(String(key))) {
+      return res
+        .status(400)
+        .json({ status: false, message: "Invalid session key." });
+    }
+
     try {
       const fs = require("fs");
-      const path = require("path");
 
-      // Resolve session path (ensure it works even if folderSession is relative)
-      const baseFolder = sessionManager.folderSession || "./.sessions";
-      const sessionPath = path.isAbsolute(baseFolder)
-        ? path.join(baseFolder, key)
-        : path.join(process.cwd(), baseFolder, key);
+      // Resolve session path safely (never escape the session base folder).
+      const sessionPath =
+        typeof sessionManager._safeSessionPath === "function"
+          ? sessionManager._safeSessionPath(key)
+          : null;
+      if (!sessionPath) {
+        return res
+          .status(400)
+          .json({ status: false, message: "Invalid session key." });
+      }
 
       // Automatically force fresh session if current one is recorded as logged out
       const existingSession = sessionManager.getSession(key);
@@ -226,9 +246,13 @@ module.exports = (sessionManager) => {
           });
         }
 
-        return res
-          .status(500)
-          .json({ status: false, message: `Session error: ${errMsg}` });
+        return res.status(500).json({
+          status: false,
+          message: safeErrorMessage(
+            { message: errMsg },
+            "Session error. Silakan coba lagi.",
+          ),
+        });
       }
 
       // Jika timeout

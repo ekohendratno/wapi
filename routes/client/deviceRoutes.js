@@ -1,6 +1,6 @@
 const express = require("express");
 const router = express.Router();
-const { authMiddleware } = require("../../lib/Utils.js");
+const { authMiddleware, safeErrorMessage } = require("../../lib/Utils.js");
 const moment = require("moment-timezone");
 
 module.exports = ({ sessionManager, deviceManager, billingManager }) => {
@@ -70,7 +70,31 @@ module.exports = ({ sessionManager, deviceManager, billingManager }) => {
     } catch (error) {
       console.error("Error fetching device status:", error);
       const statusCode = error.isBoom ? error.output.statusCode : 500;
-      res.status(statusCode).send(error.message || "Internal Server Error");
+      res.status(statusCode).send(safeErrorMessage(error, "Internal Server Error"));
+    }
+  });
+
+  router.get("/send-state", authMiddleware, async (req, res) => {
+    const { deviceKey } = req.query;
+    try {
+      if (!deviceKey) {
+        return res.status(400).json({ status: false, message: "deviceKey is required" });
+      }
+      const apiKey = req.session.user.api_key;
+      const device = await deviceManager.getDevice(apiKey, deviceKey);
+      if (!device) {
+        return res.status(404).json({ status: false, message: "Device not found" });
+      }
+      const state =
+        sessionManager && typeof sessionManager.getSendState === "function"
+          ? sessionManager.getSendState(deviceKey)
+          : null;
+      return res.json({ status: true, data: state });
+    } catch (error) {
+      const statusCode = error.isBoom ? error.output.statusCode : 500;
+      return res
+        .status(statusCode)
+        .json({ status: false, message: safeErrorMessage(error, "Internal Server Error") });
     }
   });
 
@@ -93,7 +117,7 @@ module.exports = ({ sessionManager, deviceManager, billingManager }) => {
       const statusCode = error.statusCode || 500;
       res.status(statusCode).json({
         status: false,
-        message: error.message,
+        message: safeErrorMessage(error),
         ...(error.data || {}),
       });
     }
@@ -122,7 +146,7 @@ module.exports = ({ sessionManager, deviceManager, billingManager }) => {
       const statusCode = error.statusCode || error.output?.statusCode || 500;
       res.status(statusCode).json({
         status: false,
-        message: error.message || "Gagal upgrade paket.",
+        message: safeErrorMessage(error, "Gagal upgrade paket."),
         ...(error.data || {}),
       });
     }
@@ -150,7 +174,7 @@ module.exports = ({ sessionManager, deviceManager, billingManager }) => {
       const statusCode = error.output?.statusCode || error.statusCode || 500;
       res.status(statusCode).json({
         status: false,
-        message: error.message,
+        message: safeErrorMessage(error),
       });
     }
   });
@@ -173,7 +197,7 @@ module.exports = ({ sessionManager, deviceManager, billingManager }) => {
       const statusCode = error.output?.statusCode || error.statusCode || 500;
       res.status(statusCode).json({
         status: false,
-        message: error.message,
+        message: safeErrorMessage(error),
       });
     }
   });
@@ -189,7 +213,7 @@ module.exports = ({ sessionManager, deviceManager, billingManager }) => {
       });
     } catch (error) {
       console.error("Revoke device share error:", error);
-      res.status(500).json({ status: false, message: error.message });
+      res.status(500).json({ status: false, message: safeErrorMessage(error) });
     }
   });
 
@@ -216,7 +240,7 @@ module.exports = ({ sessionManager, deviceManager, billingManager }) => {
       const statusCode = error.output?.statusCode || error.statusCode || 500;
       res.status(statusCode).json({
         status: false,
-        message: error.message,
+        message: safeErrorMessage(error),
       });
     }
   });
@@ -231,7 +255,7 @@ module.exports = ({ sessionManager, deviceManager, billingManager }) => {
       const statusCode = error.output?.statusCode || 500;
       res.status(statusCode).json({
         status: false,
-        message: error.message,
+        message: safeErrorMessage(error),
       });
     }
   });
@@ -259,7 +283,7 @@ module.exports = ({ sessionManager, deviceManager, billingManager }) => {
       res.json({ status: true, message: "Device disconnected successfully" });
     } catch (error) {
       console.error("Disconnect device error:", error);
-      res.status(500).json({ status: false, message: error.message });
+      res.status(500).json({ status: false, message: safeErrorMessage(error) });
     }
   });
 

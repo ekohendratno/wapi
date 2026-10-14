@@ -1,8 +1,17 @@
 const express = require("express");
 const router = express.Router();
-const { authMiddleware } = require("../../lib/Utils.js");
+const { authMiddleware, safeErrorMessage } = require("../../lib/Utils.js");
 const { logAudit } = require("../../lib/AuditLogger.js");
 const os = require("os");
+
+// Validation helpers throw with a 4xx status so the message is treated as an
+// expected client error (and therefore still shown in production), while
+// unexpected DB/runtime errors stay hidden by safeErrorMessage().
+function validationError(message) {
+  const error = new Error(message);
+  error.statusCode = 400;
+  return error;
+}
 
 const PURGEABLE_TABLES = new Set([
   "messages",
@@ -87,7 +96,7 @@ function isSafeTableName(tableName) {
 
 function quoteId(identifier) {
   if (!isSafeTableName(identifier)) {
-    throw new Error("Nama tabel/kolom tidak valid.");
+    throw validationError("Nama tabel/kolom tidak valid.");
   }
   return `\`${identifier}\``;
 }
@@ -120,15 +129,15 @@ function pickDateColumn(columns) {
 
 async function buildPurgeTarget(pool, tableName, scope) {
   if (!isSafeTableName(tableName)) {
-    throw new Error("Nama tabel tidak valid.");
+    throw validationError("Nama tabel tidak valid.");
   }
   if (!PURGEABLE_TABLES.has(tableName) || PROTECTED_TABLES.has(tableName)) {
-    throw new Error("Tabel ini dikunci dan tidak boleh dibersihkan manual dari halaman system.");
+    throw validationError("Tabel ini dikunci dan tidak boleh dibersihkan manual dari halaman system.");
   }
 
   const columns = await getTableColumns(pool, tableName);
   if (!columns.length) {
-    throw new Error("Tabel tidak ditemukan.");
+    throw validationError("Tabel tidak ditemukan.");
   }
 
   const selectedScope = PURGE_SCOPES[scope] ? scope : "older30";
@@ -136,7 +145,7 @@ async function buildPurgeTarget(pool, tableName, scope) {
   const dateColumn = pickDateColumn(columns);
 
   if (selectedScope !== "all" && !dateColumn) {
-    throw new Error("Tabel ini tidak punya kolom tanggal yang bisa dipakai untuk filter waktu.");
+    throw validationError("Tabel ini tidak punya kolom tanggal yang bisa dipakai untuk filter waktu.");
   }
 
   const tableSql = quoteId(tableName);
@@ -324,7 +333,7 @@ module.exports = ({ pool, sessionManager, cronManager, cronGroupManager } = {}) 
     } catch (error) {
       res.status(400).json({
         status: false,
-        message: error.message || "Gagal membaca preview database.",
+        message: safeErrorMessage(error, "Gagal membaca preview database."),
       });
     }
   });
@@ -337,11 +346,11 @@ module.exports = ({ pool, sessionManager, cronManager, cronGroupManager } = {}) 
       const confirmText = String(req.body.confirmText || "").trim();
 
       if (!["delete", "truncate"].includes(action)) {
-        throw new Error("Aksi tidak valid.");
+        throw validationError("Aksi tidak valid.");
       }
 
       if (action === "truncate" && scope !== "all") {
-        throw new Error("TRUNCATE hanya boleh untuk scope semua data.");
+        throw validationError("TRUNCATE hanya boleh untuk scope semua data.");
       }
 
       const target = await buildPurgeTarget(pool, tableName, scope);
@@ -351,7 +360,7 @@ module.exports = ({ pool, sessionManager, cronManager, cronGroupManager } = {}) 
           : `HAPUS ${target.tableName}`;
 
       if (confirmText !== requiredConfirm) {
-        throw new Error(`Konfirmasi tidak sesuai. Ketik persis: ${requiredConfirm}`);
+        throw validationError(`Konfirmasi tidak sesuai. Ketik persis: ${requiredConfirm}`);
       }
 
       const [[preview]] = await pool.query(
@@ -392,7 +401,7 @@ module.exports = ({ pool, sessionManager, cronManager, cronGroupManager } = {}) 
     } catch (error) {
       res.status(400).json({
         status: false,
-        message: error.message || "Gagal membersihkan tabel.",
+        message: safeErrorMessage(error, "Gagal membersihkan tabel."),
       });
     }
   });

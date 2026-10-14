@@ -1,5 +1,6 @@
 const express = require("express");
 const router = express.Router();
+const { safeErrorMessage } = require("../lib/Utils.js");
 
 module.exports = ({ sessionManager, billingManager }) => {
   /**
@@ -157,7 +158,7 @@ module.exports = ({ sessionManager, billingManager }) => {
         "Error creating invoice:",
         error.response ? error.response.data : error.message,
       );
-      res.status(500).json({ success: false, message: error.message });
+      res.status(500).json({ success: false, message: safeErrorMessage(error) });
     }
   });
 
@@ -254,7 +255,7 @@ module.exports = ({ sessionManager, billingManager }) => {
       });
     } catch (error) {
       console.error("Error change-payment-method:", error && error.message);
-      return res.status(500).json({ success: false, message: error.message });
+      return res.status(500).json({ success: false, message: safeErrorMessage(error) });
     }
   });
 
@@ -279,7 +280,7 @@ module.exports = ({ sessionManager, billingManager }) => {
       return res.redirect(`/client/billing`);
     } catch (error) {
       console.error("Error processing callback:", error.message);
-      res.status(500).json({ success: false, message: error.message });
+      res.status(500).json({ success: false, message: safeErrorMessage(error) });
     }
   });
 
@@ -315,7 +316,7 @@ module.exports = ({ sessionManager, billingManager }) => {
       return res.status(200).json({ success: true, message: result.message });
     } catch (error) {
       console.error("Callback error:", error.message);
-      return res.status(500).json({ success: false, message: error.message });
+      return res.status(500).json({ success: false, message: safeErrorMessage(error) });
     }
   });
 
