@@ -1,807 +1,410 @@
 <%
-  const visiblePackages = (packages || []).filter(function(pkg) {
+  const allPackages = (packages || []).filter(function (pkg) {
     return Number(pkg.active) !== 0;
   });
-  const paidPackages = visiblePackages.filter(function(pkg) {
+  const paidPackages = allPackages.filter(function (pkg) {
     return Number(pkg.price || 0) > 0;
   });
-  const highlightPackage = paidPackages[0] || visiblePackages[0] || null;
-  const formatPrice = function(value) {
-    return new Intl.NumberFormat('id-ID').format(Number(value || 0));
+  const recommended =
+    allPackages.find(function (pkg) { return Number(pkg.recomended) === 1; }) ||
+    paidPackages[0] ||
+    allPackages[0] ||
+    null;
+  const shownPackages = allPackages.slice(0, 3);
+  const formatPrice = function (value) {
+    return new Intl.NumberFormat("id-ID").format(Number(value || 0));
+  };
+
+  // Description di DB boleh berisi <br> / <small>; bersihkan dan pecah jadi daftar fitur.
+  const cleanText = function (value) {
+    return String(value || "")
+      .replace(/<[^>]+>/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  };
+  const hasLineBreaks = function (value) {
+    return /<br\s*\/?>/i.test(String(value || ""));
+  };
+  const featureItems = function (pkg) {
+    if (!hasLineBreaks(pkg.description)) return [];
+    return String(pkg.description).split(/<br\s*\/?>/i).map(cleanText).filter(Boolean);
+  };
+  const featureClass = function (item) {
+    if (/^[❌✗✕✖]/.test(item)) return "no";
+    if (/belum termasuk/i.test(item)) return "note";
+    return "";
+  };
+  const lifeLabel = function (value) {
+    const days = Number(value || 0);
+    if (days <= 0) return "";
+    if (days >= 365) return Math.round((days / 365) * 10) / 10 + " tahun";
+    return days + " hari";
   };
 %>
 
 <style>
   .home-hero {
-    min-height: calc(100vh - 76px);
-    background:
-      linear-gradient(90deg, rgba(248, 255, 251, 0.98) 0%, rgba(236, 255, 244, 0.94) 48%, rgba(255, 255, 255, 0.74) 100%),
-      url("https://images.unsplash.com/photo-1556745757-8d76bdb6984b?auto=format&fit=crop&w=1800&q=80");
-    background-size: cover;
-    background-position: center;
-    color: #0b221e;
-    display: flex;
-    align-items: center;
-    position: relative;
-    overflow: hidden;
+    padding: 88px 0 72px;
   }
-
-  .hero-copy {
-    max-width: 760px;
-    padding: 72px 0;
-  }
-
-  .hero-kicker {
+  .hero-eyebrow {
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    border: 1px solid #cfeee0;
-    background: rgba(255, 255, 255, 0.78);
-    border-radius: 999px;
-    padding: 8px 14px;
-    font-size: 0.9rem;
-    margin-bottom: 22px;
+    color: var(--muted);
+    font-size: 0.85rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    margin-bottom: 20px;
   }
-
-  .indonesia-ribbon {
-    display: inline-flex;
-    width: 58px;
-    height: 12px;
-    border-radius: 999px;
-    overflow: hidden;
-    box-shadow: 0 0 0 1px rgba(7, 94, 84, 0.08);
+  .hero-eyebrow .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--signal);
+    box-shadow: 0 0 0 4px rgba(37, 211, 102, 0.14);
   }
-
-  .indonesia-ribbon span:first-child {
-    background: #e11d2e;
-    flex: 1;
-  }
-
-  .indonesia-ribbon span:last-child {
-    background: #fff;
-    flex: 1;
-  }
-
   .hero-title {
-    font-size: clamp(2.35rem, 5vw, 4.9rem);
-    line-height: 1.04;
+    font-size: clamp(2.1rem, 5vw, 3.5rem);
+    line-height: 1.06;
     font-weight: 800;
-    letter-spacing: 0;
-    margin-bottom: 24px;
+    letter-spacing: -0.03em;
+    max-width: 16ch;
+    margin-bottom: 20px;
   }
-
   .hero-lead {
-    max-width: 660px;
     font-size: 1.15rem;
-    color: #566a64;
-    margin-bottom: 30px;
+    line-height: 1.6;
+    color: var(--muted);
+    max-width: 56ch;
+    margin-bottom: 28px;
   }
-
   .hero-actions {
     display: flex;
     flex-wrap: wrap;
     gap: 12px;
-    margin-bottom: 30px;
   }
 
-  .home-hero .btn-outline-light,
-  .cta-band .btn-light {
-    border-color: #128c7e;
-    color: #075e54;
-    background: #ffffff;
-  }
-
-  .home-hero .btn-outline-light:hover,
-  .cta-band .btn-light:hover {
-    background: #e9f8ef;
-    color: #075e54;
-  }
-
-  .hero-metrics {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(120px, 1fr));
-    max-width: 620px;
-    gap: 12px;
-  }
-
-  .hero-metric {
-    border-left: 1px solid #cfeee0;
-    padding-left: 14px;
-  }
-
-  .hero-metric strong {
-    display: block;
-    font-size: 1.35rem;
-  }
-
-  .hero-metric span {
-    color: #687d76;
+  /* Signature: siklus status pesan (antre -> terkirim -> dibaca) */
+  .delivery {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px 12px;
+    margin-top: 44px;
+    color: var(--muted);
     font-size: 0.88rem;
   }
-
-  .product-strip {
-    margin-top: -86px;
-    position: relative;
-    z-index: 3;
-  }
-
-  .product-window {
-    background: #ffffff;
-    color: #0b221e;
-    border: 1px solid #dff1e9;
-    border-radius: 8px;
-    box-shadow: 0 24px 80px rgba(10, 84, 65, 0.14);
-    overflow: hidden;
-  }
-
-  .product-window .text-white-50,
-  .code-panel .text-white-50 {
-    color: #6f817b !important;
-  }
-
-  .window-bar {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 12px 16px;
-    background: #f1fbf6;
-    border-bottom: 1px solid #dff1e9;
-  }
-
-  .window-dot {
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
-    display: inline-block;
-    margin-right: 5px;
-  }
-
-  .preview-grid {
-    display: grid;
-    grid-template-columns: 1.1fr 0.9fr;
-    gap: 18px;
-    padding: 18px;
-  }
-
-  .preview-panel {
-    background: #fbfffd;
-    border: 1px solid #e3f2eb;
-    border-radius: 8px;
-    padding: 16px;
-  }
-
-  .preview-stat {
-    background: #f0fbf5;
-    border-radius: 8px;
-    padding: 14px;
-    min-height: 92px;
-  }
-
-  .preview-stat small {
-    color: #6f817b;
-  }
-
-  .preview-stat strong {
-    display: block;
-    font-size: 1.4rem;
-    color: #25d366;
-  }
-
-  .nusantara-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    background: #fff5f5;
-    color: #9f1239;
-    border-radius: 999px;
-    padding: 7px 12px;
-    font-size: 0.85rem;
-    font-weight: 700;
-    margin-bottom: 14px;
-  }
-
-  .soft-pill-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-    margin-top: 18px;
-  }
-
-  .soft-pill {
+  .delivery-step {
     display: inline-flex;
     align-items: center;
     gap: 7px;
-    background: #ffffff;
-    border: 1px solid #dff1e9;
-    border-radius: 999px;
-    padding: 8px 12px;
-    color: #31564d;
-    font-size: 0.88rem;
-    box-shadow: 0 8px 24px rgba(5, 85, 61, 0.06);
+  }
+  .delivery-step i {
+    font-size: 0.8rem;
+    color: var(--muted);
+  }
+  .delivery-step.done {
+    color: var(--brand-strong);
+    font-weight: 600;
+  }
+  .delivery-step.done i {
+    color: var(--signal);
+  }
+  .delivery-line {
+    width: 40px;
+    height: 1px;
+    background: var(--line);
   }
 
-  .message-row {
-    display: flex;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 10px 0;
-    border-bottom: 1px solid #e3f2eb;
+  .home-section {
+    padding: 72px 0;
+    border-top: 1px solid var(--line);
+  }
+  .section-head {
+    max-width: 620px;
+    margin-bottom: 44px;
+  }
+  .section-head h2 {
+    font-size: clamp(1.5rem, 3vw, 2rem);
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    margin-bottom: 10px;
+  }
+  .section-head p {
+    color: var(--muted);
+    font-size: 1.05rem;
+    margin-bottom: 0;
   }
 
-  .section-heading {
-    max-width: 760px;
-    margin: 0 auto 42px;
-    text-align: center;
+  .value-item h3 {
+    font-size: 1.12rem;
+    font-weight: 700;
+    margin: 16px 0 8px;
   }
-
-  .feature-tile {
-    height: 100%;
-    background: #fff;
-    border: 1px solid #e8eeec;
-    border-radius: 8px;
-    padding: 24px;
-    transition: transform 0.2s, box-shadow 0.2s;
-    position: relative;
-    overflow: hidden;
+  .value-item p {
+    color: var(--muted);
+    margin-bottom: 0;
   }
-
-  .feature-tile::before {
-    content: "";
-    position: absolute;
-    inset: 0 0 auto;
-    height: 4px;
-    background: linear-gradient(90deg, #25d366, #38bdf8, #fbbf24);
-  }
-
-  .feature-tile:hover {
-    transform: translateY(-3px);
-    box-shadow: 0 18px 50px rgba(4, 38, 31, 0.08);
-  }
-
-  .feature-icon {
-    width: 44px;
-    height: 44px;
-    border-radius: 8px;
-    background: #e9f8ef;
-    color: var(--wa-dark);
+  .value-icon {
+    width: 42px;
+    height: 42px;
+    border-radius: 10px;
+    background: var(--wash);
+    color: var(--brand-strong);
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    margin-bottom: 16px;
-    font-size: 1.1rem;
+    font-size: 1.05rem;
   }
 
-  .workflow-band {
-    background: #f4f8f6;
-  }
-
-  .ai-band {
-    background: #fbfffd;
-  }
-
-  .ai-panel {
-    background: #ffffff;
-    border: 1px solid #dff1e9;
-    border-radius: 8px;
-    padding: 24px;
-    height: 100%;
-    box-shadow: 0 16px 46px rgba(5, 85, 61, 0.08);
-  }
-
-  .ai-mode {
-    border: 1px solid #e4efeb;
-    border-radius: 8px;
-    padding: 14px;
-    background: #fbfffd;
-  }
-
-  .insight-bar {
-    height: 9px;
-    background: #e8f1ed;
-    border-radius: 999px;
-    overflow: hidden;
-  }
-
-  .insight-fill {
-    height: 100%;
-    border-radius: inherit;
-  }
-
-  .workflow-step {
-    border-left: 3px solid #25d366;
-    padding-left: 18px;
-  }
-
-  .code-panel {
-    background: #ffffff;
-    border: 1px solid #dff1e9;
-    border-radius: 8px;
-    overflow: hidden;
-    box-shadow: 0 20px 60px rgba(5, 85, 61, 0.1);
-  }
-
-  .code-panel pre {
-    color: #223b35;
-    margin: 0;
-    padding: 22px;
-    font-size: 0.88rem;
-  }
-
-  .pricing-band {
-    background: linear-gradient(135deg, #f7fffb, #e9fbf0);
-    color: #0b221e;
-  }
-
-  .pricing-band .text-white,
-  .cta-band .text-white {
-    color: #0b221e !important;
-  }
-
-  .pricing-band .text-white-50,
-  .cta-band .text-white-50 {
-    color: #5d746d !important;
-  }
-
-  .pricing-card {
+  .price-card {
     background: #fff;
-    color: var(--text-dark);
-    border: 1px solid #e8eeec;
-    border-radius: 8px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
     padding: 28px;
     height: 100%;
+    display: flex;
+    flex-direction: column;
   }
-
-  .pricing-card.highlight {
-    border: 2px solid #25d366;
-    box-shadow: 0 24px 80px rgba(37, 211, 102, 0.2);
+  .price-card.hl {
+    border-color: var(--brand);
+    box-shadow: 0 14px 44px rgba(18, 140, 126, 0.14);
   }
-
-  .usecase-card {
-    background: #fff;
-    border: 1px solid #e8eeec;
-    border-radius: 8px;
-    padding: 22px;
-    height: 100%;
+  .price-card .price-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .price-card .price-name {
+    font-size: 1.1rem;
+    font-weight: 700;
+  }
+  .price-card .price-desc {
+    color: var(--muted);
+    font-size: 0.92rem;
+    line-height: 1.55;
+    margin: 8px 0 0;
+  }
+  .price-card .price-value {
+    font-size: 2rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    margin-top: 16px;
+  }
+  .price-card .price-value small {
+    font-size: 0.85rem;
+    font-weight: 500;
+    color: var(--muted);
+  }
+  .price-card .pkg-features {
+    list-style: none;
+    padding: 0;
+    margin: 18px 0 26px;
+    color: var(--muted);
+    font-size: 0.93rem;
+    line-height: 1.5;
+  }
+  .price-card .pkg-features li {
+    display: flex;
+    gap: 8px;
+    align-items: flex-start;
+    padding: 3px 0;
+  }
+  .price-card .pkg-features li i {
+    color: var(--signal);
+    margin-top: 3px;
+    font-size: 0.8rem;
+  }
+  .price-card .pkg-features li.no {
+    color: #9aa5a0;
+  }
+  .price-card .pkg-features li.note {
+    font-size: 0.85rem;
+    font-style: italic;
+    margin-top: 8px;
+  }
+  .price-badge {
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    color: var(--brand-strong);
+    background: var(--wash);
+    border-radius: 999px;
+    padding: 4px 10px;
   }
 
   .cta-band {
-    background:
-      linear-gradient(90deg, rgba(239, 255, 246, 0.96), rgba(220, 248, 232, 0.94)),
-      url("https://images.unsplash.com/photo-1552664730-d307ca884978?auto=format&fit=crop&w=1600&q=80");
-    background-size: cover;
-    background-position: center;
-    color: #0b221e;
+    background: var(--wash);
+    padding: 56px 0;
+  }
+  .cta-inner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+  }
+  .cta-inner h2 {
+    font-size: clamp(1.4rem, 3vw, 1.9rem);
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    margin-bottom: 6px;
+  }
+  .cta-inner p {
+    color: var(--muted);
+    margin-bottom: 0;
   }
 
-  @media (max-width: 992px) {
-    .product-strip {
-      margin-top: 0;
-      background: #f7fffb;
-      padding-top: 24px;
-    }
-
-    .preview-grid {
-      grid-template-columns: 1fr;
-    }
-  }
-
-  @media (max-width: 768px) {
+  @media (max-width: 576px) {
     .home-hero {
-      min-height: auto;
+      padding: 60px 0 48px;
     }
-
-    .hero-copy {
-      padding: 56px 0;
-    }
-
     .hero-actions .btn {
       width: 100%;
     }
-
-    .hero-metrics {
-      grid-template-columns: 1fr;
+    .delivery-line {
+      display: none;
     }
   }
 </style>
 
+<!-- Hero -->
 <section class="home-hero">
   <div class="container">
-    <div class="hero-copy">
-      <div class="hero-kicker">
-        <span class="indonesia-ribbon" aria-hidden="true"><span></span><span></span></span>
-        WhatsApp gateway + AI assistant untuk operasional Indonesia
-      </div>
-      <h1 class="hero-title">w@pi</h1>
-      <p class="hero-lead">
-        Kirim notifikasi, campaign, pesan presensi, webhook, dan balasan AI dari satu dashboard yang tetap ringan untuk sekolah, UMKM, komunitas, dan developer lokal.
-      </p>
-      <div class="hero-actions">
-        <a href="/auth/register" class="btn btn-brand btn-lg px-4">
-          <i class="fas fa-rocket me-2"></i>Mulai Gratis
-        </a>
-        <a href="/dokumentasi" class="btn btn-outline-light btn-lg px-4">
-          <i class="fas fa-book me-2"></i>Lihat Dokumentasi
-        </a>
-      </div>
-      <div class="hero-metrics">
-        <div class="hero-metric">
-          <strong>AI Auto Reply</strong>
-          <span>Knowledge base dari teks dan link</span>
-        </div>
-        <div class="hero-metric">
-          <strong>Device Share</strong>
-          <span>Akses, limit, dan expired terkontrol</span>
-        </div>
-        <div class="hero-metric">
-          <strong>API + Logs</strong>
-          <span>Queue, retry, cron, dan webhook</span>
-        </div>
-      </div>
-      <div class="soft-pill-row">
-        <span class="soft-pill"><i class="fas fa-robot text-success"></i> OpenRouter, Gemini, Groq, Ollama</span>
-        <span class="soft-pill"><i class="fas fa-user-shield text-primary"></i> Admin bisa bantu client</span>
-        <span class="soft-pill"><i class="fas fa-clock text-warning"></i> Alert masa aktif paket</span>
-      </div>
+    <div class="hero-eyebrow"><span class="dot"></span> WhatsApp API Gateway</div>
+    <h1 class="hero-title">Kirim WhatsApp bisnis Anda dari satu API.</h1>
+    <p class="hero-lead">
+      Sambungkan nomor lewat QR, lalu kirim notifikasi, campaign, dan balasan otomatis
+      dari aplikasi Anda. Semua pesan dan statusnya terpantau di satu dashboard.
+    </p>
+    <div class="hero-actions">
+      <a href="/auth/register" class="btn btn-brand btn-lg">Mulai gratis</a>
+      <a href="/dokumentasi" class="btn btn-ghost btn-lg">Lihat dokumentasi</a>
+    </div>
+
+    <div class="delivery" aria-hidden="true">
+      <span class="delivery-step done"><i class="fas fa-check"></i> Antre</span>
+      <span class="delivery-line"></span>
+      <span class="delivery-step done"><i class="fas fa-check"></i> Terkirim</span>
+      <span class="delivery-line"></span>
+      <span class="delivery-step"><i class="fas fa-check-double"></i> Dibaca</span>
     </div>
   </div>
 </section>
 
-<section class="product-strip">
+<!-- Nilai -->
+<section id="fitur" class="home-section">
   <div class="container">
-    <div class="product-window">
-      <div class="window-bar">
-        <div>
-          <span class="window-dot bg-danger"></span>
-          <span class="window-dot bg-warning"></span>
-          <span class="window-dot bg-success"></span>
-        </div>
-        <small class="text-white-50">Preview dashboard operasional w@pi</small>
-      </div>
-      <div class="preview-grid">
-        <div class="preview-panel">
-          <div class="row g-3">
-            <div class="col-md-4">
-              <div class="preview-stat">
-                <small>Device Aktif</small>
-                <strong>4/5</strong>
-                <span class="small text-white-50">Share dan owner terpantau</span>
-              </div>
-            </div>
-            <div class="col-md-4">
-              <div class="preview-stat">
-                <small>Pesan Hari Ini</small>
-                <strong>1.248</strong>
-                <span class="small text-white-50">Limit harian berjalan</span>
-              </div>
-            </div>
-            <div class="col-md-4">
-              <div class="preview-stat">
-                <small>AI Terjawab</small>
-                <strong>86</strong>
-                <span class="small text-white-50">Draft dan auto reply</span>
-              </div>
-            </div>
-          </div>
-          <div class="mt-4">
-            <div class="d-flex justify-content-between small text-white-50 mb-2">
-              <span>Pengiriman 14 hari terakhir</span>
-              <span>Sent / Pending / Failed</span>
-            </div>
-            <svg viewBox="0 0 600 170" width="100%" height="170" role="img" aria-label="Grafik pengiriman">
-              <polyline points="0,130 60,112 120,118 180,90 240,96 300,74 360,78 420,52 480,58 540,34 600,42" fill="none" stroke="#25d366" stroke-width="4" />
-              <polyline points="0,150 60,144 120,138 180,142 240,128 300,132 360,118 420,124 480,110 540,116 600,104" fill="none" stroke="#ffc107" stroke-width="3" />
-              <polyline points="0,160 60,156 120,158 180,150 240,152 300,146 360,148 420,140 480,143 540,136 600,138" fill="none" stroke="#dc3545" stroke-width="3" />
-            </svg>
-          </div>
-        </div>
-        <div class="preview-panel">
-          <div class="d-flex justify-content-between align-items-center mb-3">
-            <strong>Pesan terbaru</strong>
-            <span class="badge bg-success">Live</span>
-          </div>
-          <div class="message-row">
-            <div>
-              <strong>AI menjawab pertanyaan jurusan</strong><br>
-              <small class="text-white-50">62812xxxx890</small>
-            </div>
-            <span class="text-success">auto</span>
-          </div>
-          <div class="message-row">
-            <div>
-              <strong>Retry pesan presensi</strong><br>
-              <small class="text-white-50">Ganti device tujuan</small>
-            </div>
-            <span class="text-warning">pending</span>
-          </div>
-          <div class="message-row">
-            <div>
-              <strong>Device share hampir expired</strong><br>
-              <small class="text-white-50">7 hari tersisa</small>
-            </div>
-            <span class="text-danger">alert</span>
-          </div>
-          <a href="/auth/register" class="btn btn-brand w-100 mt-3">Buat Akun</a>
-        </div>
-      </div>
-    </div>
-  </div>
-</section>
-
-<section id="features" class="py-5">
-  <div class="container py-5">
-    <div class="section-heading">
-      <div class="nusantara-badge"><i class="fas fa-map-marker-alt"></i> Dibuat untuk alur kerja lokal</div>
-      <h2 class="fw-bold">Fitur yang langsung kepakai untuk bisnis Indonesia</h2>
-      <p class="text-muted mb-0">
-        w@pi menggabungkan endpoint developer, dashboard client, kontrol admin, dan AI assistant yang bisa dipakai bertahap.
-      </p>
+    <div class="section-head">
+      <h2>Yang Anda dapat</h2>
+      <p>Cukup tiga hal yang paling sering dipakai, tanpa menu yang membingungkan.</p>
     </div>
     <div class="row g-4">
-      <div class="col-md-6 col-lg-4">
-        <div class="feature-tile">
-          <div class="feature-icon"><i class="fas fa-paper-plane"></i></div>
-          <h5 class="fw-bold">Kirim Pesan API</h5>
-          <p class="text-muted mb-0">Endpoint HTTP untuk OTP, invoice, presensi, reminder, personal, grup, dan bulk dengan status pengiriman.</p>
+      <div class="col-md-4">
+        <div class="value-item">
+          <span class="value-icon"><i class="fas fa-paper-plane"></i></span>
+          <h3>Kirim &amp; jadwalkan</h3>
+          <p>Pesan personal, banyak nomor sekaligus, atau grup. Kirim langsung atau jadwalkan untuk nanti.</p>
         </div>
       </div>
-      <div class="col-md-6 col-lg-4">
-        <div class="feature-tile">
-          <div class="feature-icon"><i class="fas fa-bullhorn"></i></div>
-          <h5 class="fw-bold">Campaign & Scheduler</h5>
-          <p class="text-muted mb-0">Jadwalkan broadcast, template, dan antrean pesan untuk promo, kelas, pengumuman, atau reminder rutin.</p>
+      <div class="col-md-4">
+        <div class="value-item">
+          <span class="value-icon"><i class="fas fa-code"></i></span>
+          <h3>API &amp; webhook</h3>
+          <p>Endpoint REST dengan API key dan webhook per event pesan, siap Anda panggil dari aplikasi sendiri.</p>
         </div>
       </div>
-      <div class="col-md-6 col-lg-4">
-        <div class="feature-tile">
-          <div class="feature-icon"><i class="fas fa-robot"></i></div>
-          <h5 class="fw-bold">AI Integration</h5>
-          <p class="text-muted mb-0">Client bisa atur provider, API key, model, instruksi, knowledge base, draft mode, atau auto reply WhatsApp.</p>
-        </div>
-      </div>
-      <div class="col-md-6 col-lg-4">
-        <div class="feature-tile">
-          <div class="feature-icon"><i class="fas fa-link"></i></div>
-          <h5 class="fw-bold">Device Share</h5>
-          <p class="text-muted mb-0">Bagikan akses kirim pesan ke client lain dengan expired, limit harian, mode AI, dan progress bar.</p>
-        </div>
-      </div>
-      <div class="col-md-6 col-lg-4">
-        <div class="feature-tile">
-          <div class="feature-icon"><i class="fas fa-user-check"></i></div>
-          <h5 class="fw-bold">Opt-In & Contacts</h5>
-          <p class="text-muted mb-0">Kelola kontak, inbox, persetujuan opt-in, stop/block, dan tampilan kolom sesuai pengaturan client.</p>
-        </div>
-      </div>
-      <div class="col-md-6 col-lg-4">
-        <div class="feature-tile">
-          <div class="feature-icon"><i class="fas fa-chart-line"></i></div>
-          <h5 class="fw-bold">Dashboard & Reports</h5>
-          <p class="text-muted mb-0">Pantau paket, lifetime, limit pesan harian, success rate, pending, failed, dan performa 14 hari.</p>
-        </div>
-      </div>
-      <div class="col-md-6 col-lg-4">
-        <div class="feature-tile">
-          <div class="feature-icon"><i class="fas fa-rotate-right"></i></div>
-          <h5 class="fw-bold">Retry Pintar</h5>
-          <p class="text-muted mb-0">Retry pesan gagal dengan konfirmasi dan pilihan device tujuan agar pengiriman tetap fleksibel.</p>
-        </div>
-      </div>
-      <div class="col-md-6 col-lg-4">
-        <div class="feature-tile">
-          <div class="feature-icon"><i class="fas fa-code"></i></div>
-          <h5 class="fw-bold">Developer API</h5>
-          <p class="text-muted mb-0">Dokumentasi endpoint, base URL produksi, webhook, API key, dan contoh request siap integrasi.</p>
-        </div>
-      </div>
-      <div class="col-md-6 col-lg-4">
-        <div class="feature-tile">
-          <div class="feature-icon"><i class="fas fa-screwdriver-wrench"></i></div>
-          <h5 class="fw-bold">Admin Monitoring</h5>
-          <p class="text-muted mb-0">Admin bisa cek cron, logs, users, device, paket, reset password, dan bantu masuk sebagai client.</p>
+      <div class="col-md-4">
+        <div class="value-item">
+          <span class="value-icon"><i class="fas fa-robot"></i></span>
+          <h3>Balasan otomatis &amp; AI</h3>
+          <p>Jawab pertanyaan berulang dengan aturan kata kunci, atau AI yang belajar dari knowledge base Anda.</p>
         </div>
       </div>
     </div>
   </div>
 </section>
 
-<section class="ai-band py-5">
-  <div class="container py-5">
-    <div class="row align-items-center g-4">
-      <div class="col-lg-5">
-        <div class="nusantara-badge"><i class="fas fa-wand-magic-sparkles"></i> AI yang bisa dikendalikan</div>
-        <h2 class="fw-bold mb-3">Bukan cuma auto reply keyword</h2>
-        <p class="text-muted">
-          AI bisa membaca knowledge base dari teks atau link, lalu menjawab pertanyaan yang berkaitan. Client tetap punya kontrol penuh: mode draft untuk uji coba, auto reply untuk produksi, dan audit log untuk meninjau jawaban.
-        </p>
-        <div class="soft-pill-row">
-          <span class="soft-pill"><i class="fas fa-link text-primary"></i> Sinkron konten dari link</span>
-          <span class="soft-pill"><i class="fas fa-key text-success"></i> API key milik client</span>
-          <span class="soft-pill"><i class="fas fa-share-nodes text-warning"></i> Aturan khusus share device</span>
-        </div>
-      </div>
-      <div class="col-lg-7">
-        <div class="row g-3">
-          <div class="col-md-4">
-            <div class="ai-panel">
-              <div class="feature-icon"><i class="fas fa-book-open"></i></div>
-              <h5 class="fw-bold">Knowledge Base</h5>
-              <p class="text-muted mb-0">Simpan informasi sekolah, produk, FAQ, link website, atau catatan layanan.</p>
-            </div>
-          </div>
-          <div class="col-md-4">
-            <div class="ai-panel">
-              <div class="feature-icon"><i class="fas fa-comments"></i></div>
-              <h5 class="fw-bold">Draft Dulu</h5>
-              <p class="text-muted mb-0">Lihat saran jawaban AI sebelum diaktifkan otomatis ke WhatsApp.</p>
-            </div>
-          </div>
-          <div class="col-md-4">
-            <div class="ai-panel">
-              <div class="feature-icon"><i class="fas fa-bolt"></i></div>
-              <h5 class="fw-bold">Ambil Alih</h5>
-              <p class="text-muted mb-0">AI bisa menjawab chat pribadi yang tidak cocok dengan opt-in atau auto reply biasa.</p>
-            </div>
-          </div>
-        </div>
-        <div class="ai-mode mt-3">
-          <div class="d-flex justify-content-between mb-2">
-            <strong>Contoh kesiapan operasional</strong>
-            <span class="text-success fw-semibold">82% siap</span>
-          </div>
-          <div class="insight-bar mb-2">
-            <div class="insight-fill bg-success" style="width: 82%;"></div>
-          </div>
-          <small class="text-muted">Provider aktif, knowledge base tersedia, dan mode balasan bisa dipilih per client atau per share device.</small>
-        </div>
-      </div>
+<!-- Harga -->
+<section id="harga" class="home-section">
+  <div class="container">
+    <div class="section-head">
+      <h2>Harga sederhana</h2>
+      <p>Mulai gratis, upgrade kapan saja. Masa aktif dan limit harian jelas sejak awal.</p>
     </div>
-  </div>
-</section>
 
-<section class="workflow-band py-5">
-  <div class="container py-5">
-    <div class="row align-items-center g-5">
-      <div class="col-lg-5">
-        <div class="nusantara-badge"><i class="fas fa-bolt"></i> Praktis untuk tim kecil</div>
-        <h2 class="fw-bold mb-4">Dari scan QR sampai automation berjalan dalam beberapa menit</h2>
-        <div class="workflow-step mb-4">
-          <h5 class="fw-bold">1. Daftar, tambah device, atau terima share</h5>
-          <p class="text-muted mb-0">Client bisa memakai device sendiri atau akses device yang dibagikan dengan masa aktif dan limit yang jelas.</p>
-        </div>
-        <div class="workflow-step mb-4">
-          <h5 class="fw-bold">2. Kirim lewat API, dashboard, campaign, atau AI</h5>
-          <p class="text-muted mb-0">Integrasikan ke aplikasi, kirim manual, jadwalkan campaign, atau biarkan AI membantu menjawab chat masuk.</p>
-        </div>
-        <div class="workflow-step">
-          <h5 class="fw-bold">3. Pantau hasil dan tindak lanjuti</h5>
-          <p class="text-muted mb-0">Cek limit harian, paket, queue, retry, failed message, AI logs, webhook, dan cron dari dashboard.</p>
-        </div>
-      </div>
-      <div class="col-lg-7">
-        <div class="code-panel">
-          <div class="window-bar">
-            <small class="text-white-50">POST /v1/message</small>
-            <span class="badge bg-success">JSON</span>
-          </div>
-          <pre><code>curl --location "https://wapi.jasaedukasi.com/v1/message" \
---header "Content-Type: application/json" \
---data '{
-  "apiKey": "YOUR_API_KEY",
-  "deviceKey": "DEVICE_KEY",
-  "to": "6281234567890",
-  "message": "Halo Kak, pesanan #INV-1024 sudah diproses.",
-  "type": "personal"
-}'</code></pre>
-        </div>
-      </div>
-    </div>
-  </div>
-</section>
-
-<section id="pricing" class="pricing-band py-5">
-  <div class="container py-5">
-    <div class="section-heading">
-      <h2 class="fw-bold text-white">Paket fleksibel, tetap bisa disesuaikan admin</h2>
-      <p class="text-white-50 mb-0">Pilih paket awal sesuai masa aktif dan limit harian. Admin tetap bisa membantu penyesuaian device tertentu tanpa memotong billing.</p>
-    </div>
     <div class="row g-4 justify-content-center">
-      <div class="col-lg-4">
-        <div class="pricing-card">
-          <div class="d-flex justify-content-between align-items-start mb-3">
-            <div>
-              <h4 class="fw-bold">Orientasi</h4>
-              <p class="text-muted mb-0">Untuk mencoba dashboard dan integrasi awal.</p>
-            </div>
-            <i class="fas fa-seedling text-success fs-3"></i>
+      <% if (shownPackages.length === 0) { %>
+      <div class="col-md-6 col-lg-4">
+        <div class="price-card hl">
+          <div class="price-head">
+            <div class="price-name">Gratis</div>
           </div>
-          <div class="my-4">
-            <span class="display-6 fw-bold">Rp 0</span>
-          </div>
-          <ul class="list-unstyled">
-            <li class="mb-2"><i class="fas fa-check text-success me-2"></i>1 device aktif</li>
-            <li class="mb-2"><i class="fas fa-check text-success me-2"></i>API dasar</li>
-            <li class="mb-2"><i class="fas fa-check text-success me-2"></i>Dashboard client</li>
-            <li class="mb-2"><i class="fas fa-check text-success me-2"></i>Opt-in dan inbox dasar</li>
+          <div class="price-value">Rp 0</div>
+          <ul class="pkg-features">
+            <li><i class="fas fa-check"></i> 1 device aktif</li>
+            <li><i class="fas fa-check"></i> API dasar &amp; dashboard</li>
+            <li><i class="fas fa-check"></i> Inbox &amp; opt-in</li>
           </ul>
-          <a href="/auth/register" class="btn btn-outline-success w-100 mt-3">Daftar Gratis</a>
+          <a href="/auth/register" class="btn btn-brand mt-auto">Daftar gratis</a>
         </div>
       </div>
-      <div class="col-lg-5">
-        <div class="pricing-card highlight">
-          <div class="d-flex justify-content-between align-items-start mb-3">
-            <div>
-              <h4 class="fw-bold"><%= highlightPackage ? highlightPackage.name : 'Bisnis Lokal' %></h4>
-              <p class="text-muted mb-0">Untuk operasional rutin, share device, campaign, dan AI.</p>
-            </div>
-            <span class="badge bg-success">Rekomendasi</span>
+      <% } else { %>
+      <%
+        shownPackages.forEach(function (pkg) {
+          const isHl = recommended && pkg.name === recommended.name;
+          const features = featureItems(pkg);
+          const tagline = features.length ? "" : cleanText(pkg.description);
+          const life = lifeLabel(pkg.life_time);
+      %>
+      <div class="col-md-6 col-lg-4">
+        <div class="price-card <%= isHl ? "hl" : "" %>">
+          <div class="price-head">
+            <div class="price-name"><%= pkg.name %></div>
+            <% if (isHl) { %><span class="price-badge">Rekomendasi</span><% } %>
           </div>
-          <div class="my-4">
-            <span class="display-6 fw-bold">Rp <%= formatPrice(highlightPackage ? highlightPackage.price : 50000) %></span>
+          <% if (tagline) { %>
+          <p class="price-desc"><%= tagline %></p>
+          <% } %>
+          <div class="price-value">
+            Rp <%= formatPrice(pkg.price) %><% if (life) { %>
+            <small>/ <%= life %></small><% } %>
           </div>
-          <ul class="list-unstyled">
-            <li class="mb-2"><i class="fas fa-check text-success me-2"></i><%= highlightPackage ? (highlightPackage.limit_daily || 0) : 250 %> pesan per hari</li>
-            <li class="mb-2"><i class="fas fa-check text-success me-2"></i><%= highlightPackage ? (highlightPackage.life_time || 30) : 30 %> hari masa aktif</li>
-            <li class="mb-2"><i class="fas fa-check text-success me-2"></i>Campaign, template, webhook, report</li>
-            <li class="mb-2"><i class="fas fa-check text-success me-2"></i>AI integration, auto reply, opt-in, dan retry</li>
+          <% if (features.length) { %>
+          <ul class="pkg-features">
+            <% features.forEach(function (item) { %>
+            <li class="<%= featureClass(item) %>"><%= item %></li>
+            <% }) %>
           </ul>
-          <a href="/auth/register" class="btn btn-brand w-100 mt-3">Mulai Sekarang</a>
+          <% } else { %>
+          <ul class="pkg-features">
+            <li>
+              <i class="fas fa-check"></i>
+              <% if (Number(pkg.limit_daily) > 0) { %><%= pkg.limit_daily %> pesan / hari<% } else { %>Pesan tanpa batas harian<% } %>
+            </li>
+            <li><i class="fas fa-check"></i> Device aktif</li>
+            <li><i class="fas fa-check"></i> API, dashboard, &amp; webhook</li>
+          </ul>
+          <% } %>
+          <a href="/auth/register" class="btn <%= isHl ? "btn-brand" : "btn-ghost" %> mt-auto">
+            Mulai sekarang
+          </a>
         </div>
       </div>
+      <% }) %>
+      <% } %>
     </div>
   </div>
 </section>
 
-<section class="py-5">
-  <div class="container py-5">
-    <div class="section-heading">
-      <div class="nusantara-badge"><i class="fas fa-store"></i> Use case harian</div>
-      <h2 class="fw-bold">Cocok untuk kebutuhan komunikasi di Indonesia</h2>
-      <p class="text-muted mb-0">Mulai dari notifikasi transaksi, presensi sekolah, customer support, sampai integrasi developer.</p>
+<!-- CTA -->
+<section class="cta-band">
+  <div class="container cta-inner">
+    <div>
+      <h2>Siap mengirim pesan pertama?</h2>
+      <p>Daftar gratis, sambungkan nomor lewat QR, dan kirim dalam beberapa menit.</p>
     </div>
-    <div class="row g-4">
-      <div class="col-md-4">
-        <div class="usecase-card">
-          <i class="fas fa-receipt text-success fs-3 mb-3"></i>
-          <h5 class="fw-bold">Toko Online & UMKM</h5>
-          <p class="text-muted mb-0">Kirim invoice, status pembayaran, resi, reminder transfer, promo pelanggan, dan AI untuk pertanyaan umum.</p>
-        </div>
-      </div>
-      <div class="col-md-4">
-        <div class="usecase-card">
-          <i class="fas fa-school text-success fs-3 mb-3"></i>
-          <h5 class="fw-bold">Sekolah & Kursus</h5>
-          <p class="text-muted mb-0">Kirim presensi, pengumuman, tagihan, info jurusan, dan jawab pertanyaan dari wali murid.</p>
-        </div>
-      </div>
-      <div class="col-md-4">
-        <div class="usecase-card">
-          <i class="fas fa-users text-success fs-3 mb-3"></i>
-          <h5 class="fw-bold">Komunitas, CS & Reseller</h5>
-          <p class="text-muted mb-0">Kelola kontak, opt-in, template, jadwal, shared device, dan laporan broadcast yang mudah dipantau.</p>
-        </div>
-      </div>
-      <div class="col-md-4">
-        <div class="usecase-card">
-          <i class="fas fa-code-branch text-success fs-3 mb-3"></i>
-          <h5 class="fw-bold">Developer & Integrator</h5>
-          <p class="text-muted mb-0">Gunakan API, webhook, device key, logs, dan dokumentasi untuk menghubungkan aplikasi internal.</p>
-        </div>
-      </div>
-    </div>
-  </div>
-</section>
-
-<section class="cta-band py-5">
-  <div class="container py-5">
-    <div class="row align-items-center g-4">
-      <div class="col-lg-8">
-        <h2 class="fw-bold mb-3">Siap membuat WhatsApp operasional lebih rapi?</h2>
-        <p class="lead text-white-50 mb-0">Mulai dari dashboard, sambungkan device, tambahkan knowledge base, lalu pantau pesan dari satu tempat.</p>
-      </div>
-      <div class="col-lg-4 text-lg-end">
-        <a href="/auth/register" class="btn btn-brand btn-lg me-lg-2 mb-2 mb-lg-0">Daftar</a>
-        <a href="/dokumentasi" class="btn btn-light btn-lg">Dokumentasi</a>
-      </div>
-    </div>
+    <a href="/auth/register" class="btn btn-brand btn-lg">Mulai gratis</a>
   </div>
 </section>

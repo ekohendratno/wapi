@@ -531,6 +531,26 @@
           .replace(/'/g, "&#39;");
       }
 
+      // Ambil alasan gagal/tunda dari kolom `response` (string JSON atau object).
+      function extractReason(raw) {
+        if (!raw) return "";
+        let data = raw;
+        if (typeof raw === "string") {
+          try {
+            data = JSON.parse(raw);
+          } catch (e) {
+            return String(raw).slice(0, 140);
+          }
+        }
+        if (!data || typeof data !== "object") return "";
+        const fromResults =
+          Array.isArray(data.results) && data.results.length
+            ? data.results.map((r) => r && r.message).filter(Boolean).join("; ")
+            : "";
+        const reason = fromResults || data.message || data.deferred || "";
+        return String(reason).replace(/\s+/g, " ").trim().slice(0, 160);
+      }
+
       function aksiLogout() {
         if (confirm("Yakin ingin logout?")) {
           window.location.href = "/auth/logout";

@@ -1,7 +1,7 @@
 // Security-focused unit tests: session key validation + safe path containment.
 const assert = require("assert");
 const path = require("path");
-const { isValidSessionKey, safeErrorMessage } = require("../lib/Utils.js");
+const { isValidSessionKey, safeErrorMessage, isValidGroupId } = require("../lib/Utils.js");
 
 let fail = 0;
 function ok(name, cond) {
@@ -19,6 +19,19 @@ ok("rejects dot", !isValidSessionKey(".."));
 ok("rejects empty", !isValidSessionKey(""));
 ok("rejects non-string", !isValidSessionKey({}) && !isValidSessionKey(null));
 ok("rejects too long", !isValidSessionKey("a".repeat(65)));
+
+// --- isValidGroupId ---
+ok("group id 18 digits valid", isValidGroupId("120363298490204179@g.us"));
+ok("group id 15 digits valid", isValidGroupId("120363012345678@g.us"));
+ok("group id 12 digits valid", isValidGroupId("120363012345@g.us"));
+ok("group id 32 digits valid", isValidGroupId("1".repeat(32) + "@g.us"));
+ok("rejects 11 digits group", !isValidGroupId("12036301234@g.us"));
+ok("rejects 33 digits group", !isValidGroupId("1".repeat(33) + "@g.us"));
+ok("rejects phone number as group", !isValidGroupId("6281234567890"));
+ok("rejects non-g.us host", !isValidGroupId("120363012345678@g.us.evil"));
+ok("rejects group without @g.us", !isValidGroupId("120363012345678"));
+ok("rejects group key alias", !isValidGroupId("2ZCP46"));
+ok("rejects empty group id", !isValidGroupId("") && !isValidGroupId(null));
 
 // --- safe path containment (mirrors SessionsManager._safeSessionPath) ---
 function safeSessionPath(folderSession, key) {

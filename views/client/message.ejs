@@ -565,14 +565,14 @@
               failed: "danger",
               pending: "secondary",
             }[message.status] || "secondary";
-          const optInStatus = message.opt_in_status || "pending";
-          const optInClass =
+          let optInStatus = message.opt_in_status || "pending";
+          let optInClass =
             {
               approved: "success",
               blocked: "danger",
               pending: "warning text-dark",
             }[optInStatus] || "secondary";
-          const optInText =
+          let optInText =
             {
               approved: "approved",
               blocked: "menolak",
@@ -581,6 +581,20 @@
           const optInTitle = message.opt_in_source
             ? `Sumber: ${message.opt_in_source}`
             : "Belum ada status persetujuan";
+
+          // Pesan grup TIDAK butuh opt-in (itu broadcast ke member grup).
+          const isGroup = (message.type || "") === "group";
+          if (isGroup) {
+            optInText = "n/a";
+            optInClass = "secondary";
+          }
+
+          // Alasan gagal/tunda dari kolom `response` (ops, tanpa menampilkan isi pesan).
+          const reason = extractReason(message.response);
+          const reasonHtml =
+            reason && (message.status === "failed" || message.status === "pending")
+              ? `<div class="message-meta text-danger mt-1" title="${escapeHtml(reason)}">${escapeHtml(reason)}</div>`
+              : "";
 
           const formattedTime = moment(
             message.updated_at || message.created_at
@@ -599,7 +613,7 @@
             deviceKey: message.device_key || "",
           }));
           const optInColumn = showOptInColumn
-            ? `<td><span class="badge bg-${optInClass}" title="${safeOptInTitle}">${safeOptInText}</span></td>`
+            ? `<td><span class="badge bg-${optInClass}" title="${isGroup ? "Pesan grup tidak memerlukan opt-in" : safeOptInTitle}">${safeOptInText}</span></td>`
             : "";
           const row = `
           <tr data-status="${message.status}">
@@ -614,7 +628,10 @@
             </td>
             ${optInColumn}
             <td><span class="badge bg-light text-dark border">${safeType}</span></td>
-            <td><span class="badge bg-${statusClass} badge-status">${safeStatus}</span></td>
+            <td>
+              <span class="badge bg-${statusClass} badge-status">${safeStatus}</span>
+              ${reasonHtml}
+            </td>
             <td>
               <div class="message-actions">
               <button class="btn btn-sm btn-outline-secondary btn-action" onclick="openRetryModal('${retryPayload}')" title="Retry / ganti device">
