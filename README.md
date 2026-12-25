@@ -75,10 +75,10 @@ Open-source WhatsApp API gateway untuk otomasi, notifikasi, dan alur kerja custo
 git clone https://github.com/ekohendratno/wapi.git
 cd wapi
 
-# 2. Install dependency
-npm install
+# 2. Install dependencies from the lockfile
+npm ci
 # PowerShell/Windows bila npm diblokir:
-# npm.cmd install
+# npm.cmd ci
 
 # 3. Salin file environment
 cp .env.example .env
@@ -128,7 +128,8 @@ Saat server pertama kali start, semua tabel dibuat otomatis oleh `lib/InitData.j
 | `RATE_LIMIT_AUTH_MAX` | `25` | Maks request auth / 15 menit / IP. |
 | `RATE_LIMIT_API_MAX` | `120` | Maks request API / menit / IP. |
 | `RATE_LIMIT_DASHBOARD_MAX` | `240` | Maks request dashboard / menit / IP. |
-| `FEATURE_OPT_IN` | `0` | `1` untuk mengaktifkan endpoint `/v1/optin`. |
+| `FEATURE_OPT_IN` | `1` | Opt-in wajib untuk penerima individual; `0` hanya untuk menonaktifkan gate secara eksplisit. |
+| `WA_ACCOUNT_DAILY_LIMIT` | `250` | Batas harian bersama untuk device utama dan semua sub-sesi dalam satu keluarga akun WhatsApp. |
 | `DUITKU_*` | – | Kredensial pembayaran Duitku (jika memakai billing). |
 | `WA_*` | lihat `.env.example` | Parameter anti-ban WhatsApp (lihat [Anti-Ban](#anti-ban-baileys)). |
 
@@ -175,7 +176,11 @@ Menjalankan:
 - `scripts/check-syntax.js` — cek sintaks seluruh file JS
 - `scripts/test-security.js` — validasi session key & sanitasi pesan error
 - `scripts/test-antiban.js` — logika anti-ban (463/475, tier kontak, batch)
+- `scripts/test-message-pipeline.js` — alur antrean, cron, dan socket Baileys tiruan
+- `scripts/test-session-recovery.js` — ringkasan sesi berhasil dan gagal dipulihkan
 - `scripts/test-throttle.js` — pacing & jitter pengiriman
+
+Tes alur pesan memakai pool database dan socket Baileys tiruan; tes tidak mengirim pesan sungguhan.
 
 Hanya cek sintaks:
 ```bash
@@ -238,7 +243,7 @@ Field body:
 | `to` | ✅ | Nomor tujuan (boleh banyak, dipisah koma) atau ID grup. |
 | `text` | ✅ | Isi pesan. |
 | `isGroup` | – | `true` bila `to` adalah grup. |
-| `tags` / `tag` | – | Label pesan (mis. `opt-in` untuk melewati cek opt-in). |
+| `tags` / `tag` | – | Label pesan. Nilai `opt-in` dari API tidak melewati gate; hanya undangan persetujuan yang dibuat worker internal dapat dikirim ke status pending. |
 | `scheduledAt` / `scheduled_at` | – | Jadwal kirim (`YYYY-MM-DD HH:mm:ss`, zona `Asia/Jakarta`). |
 | `campaignId` / `campaign_id` | – | ID kampanye (opsional). |
 
@@ -264,9 +269,11 @@ Respons sukses (`201`):
 { "status": "success", "message": "Message registered successfully", "data": { "status": true, "messageId": 123 } }
 ```
 
-> `/v1/message` hanya **mendaftarkan** pesan ke antrean; pengiriman aktual dilakukan worker/cron dengan pacing anti-ban. Pantau status di `/client/queue` atau `/client/message`.
+> `/v1/message` hanya **mendaftarkan** pesan ke antrean; pengiriman aktual dilakukan worker/cron. Jika hasil pengiriman tidak pasti, statusnya `unknown` dan tidak dikirim ulang otomatis—verifikasi terlebih dahulu.
 
-### Opt-in — `POST /v1/optin` (aktif bila `FEATURE_OPT_IN=1`)
+Status `unknown` juga dipakai untuk pesan yang masih `processing` saat aplikasi restart. Status ini sengaja tidak tersedia pada aksi retry otomatis agar pesan yang mungkin sudah terkirim tidak terduplikasi.
+
+### Opt-in — `POST /v1/optin` (aktif kecuali `FEATURE_OPT_IN=0`)
 ```bash
 curl -X POST http://localhost:3001/v1/optin \
   -H "Content-Type: application/json" \
@@ -276,7 +283,7 @@ curl -X POST http://localhost:3001/v1/optin \
 ### Endpoint internal (session cookie)
 | Endpoint | Keterangan |
 |----------|------------|
-| `GET /health` | Health check (status server & DB). |
+| `GET /health` | Health check server dan DB, jumlah sesi aktif, serta ringkasan inisialisasi sesi saat startup. |
 | `GET /session?key=<deviceKey>` | Status sesi device. |
 | `GET /session/scan?key=<deviceKey>` | Ambil QR / memicu koneksi (perlu login + CSRF). |
 | `GET /client/device/send-state?deviceKey=<deviceKey>` | Status pengiriman & pembatasan device. |
@@ -296,13 +303,15 @@ w@pi menerapkan praktik anti-ban mengikuti pola **WAHA**: tidak logout/blackout 
 | `WA_SEND_NEW_CONTACT_JITTER_MS` | `30000` | Jeda acak tambahan kontak baru. |
 | `WA_BATCH_SIZE` | `50` | Setelah sekian pesan, device diistirahatkan. |
 | `WA_BATCH_PAUSE_MS` | `2700000` | Durasi jeda batch (±45 menit). |
-| `WA_MAX_NEW_CONTACTS_PER_REQUEST` | `20` | Batas kirim ke kontak baru per request (sisanya di-defer). |
-| `WA_REACHOUT_COOLDOWN_MS` | `86400000` | Cooldown setelah `463` (±24 jam, hanya kontak baru). |
-| `WA_CAP_COOLDOWN_MS` | `3600000` | Cooldown setelah `475` (±1 jam). |
+| `WA_MAX_NEW_CONTACTS_PER_REQUEST` | `20` | Batas operasional per request (sisanya di-defer). |
+| `WA_ACCOUNT_DAILY_LIMIT` | `250` | Batas antrean/direct API bersama per keluarga device, termasuk sub-sesi. |
+| `WA_SAFE_DAILY_PERCENT` | `90` | Persentase batas harian yang dipakai sebagai batas operasi. |
+| `WA_REACHOUT_COOLDOWN_MS` | `86400000` | Jeda setelah `463`; berlaku lintas sub-sesi untuk kontak baru. |
+| `WA_CAP_COOLDOWN_MS` | `3600000` | Jeda setelah `475`; berlaku lintas sub-sesi. |
 | `WA_LOG_LEVEL` | `warn` | Level log Baileys. |
 | `WA_COUNTRY_CODE` | `62` | Kode negara untuk payload registrasi. |
 
-> Catatan: tidak ada jaminan bebas ban. Faktor utama: kualitas nomor, konten, dan pola pengiriman. Gunakan nomor khusus, hangatkan (warm-up) bertahap, dan hormati opt-in.
+> Pembatasan ini adalah pengaman operasional, bukan cara menghindari penegakan WhatsApp dan bukan jaminan bebas blokir. `403` memblokir pengiriman dalam keluarga device sampai ditinjau manual; hasil kirim ambigu berstatus `unknown` dan tidak diulang otomatis. Gunakan persetujuan yang tercatat dan hentikan pengiriman saat layanan menolak.
 
 ---
 
@@ -315,7 +324,12 @@ wapi/
 ├── config.js / config-duitku.js
 ├── .env / .env.example      # Konfigurasi environment
 ├── .sessions/               # Data kredensial sesi WhatsApp (dibuat otomatis)
-├── lib/                     # Core logic (SessionManager, MessageManager, dll.)
+├── lib/                     # Core logic
+│   ├── SessionsManager.js   # Koneksi dan lifecycle sesi WhatsApp
+│   ├── SendPolicy.js        # Pacing, klasifikasi error, dan gate pengiriman
+│   ├── SendBlockedError.js  # Penanda pengiriman yang perlu dicoba ulang
+│   ├── MessageManager.js    # Registrasi antrean dan pengiriman pesan
+│   └── CronManager.js       # Pemrosesan antrean dan tugas terjadwal
 ├── routes/
 │   ├── admin/               # Route dashboard admin
 │   ├── client/              # Route dashboard client
@@ -335,7 +349,7 @@ wapi/
 **`npm` gagal: "running scripts is disabled on this system" (Windows/PowerShell)**
 - Pakai `npm.cmd`:
   ```powershell
-  npm.cmd install
+  npm.cmd ci
   npm.cmd test
   ```
 - Atau ubah execution policy untuk user (sekali):
@@ -355,6 +369,7 @@ wapi/
 - Pastikan route `/client/device` diakses sebagai user dengan role `client` dan device miliknya (`access_type = owner`).
 - QR cepat kedaluwarsa — tunggu auto-retry atau pilih muat ulang.
 - Hapus folder `.sessions/<deviceKey>` lalu scan ulang bila sesi korup.
+- Endpoint `/health` menampilkan `session_initialization`; jika `failed` lebih dari 0, periksa log startup dan pastikan kredensial sesi di `.sessions/<deviceKey>/creds.json` tersedia.
 
 **Cookie login tidak tersimpan di produksi (HTTPS)**
 - Set `SERVER_URL=https://…` atau `FORCE_SECURE_COOKIE=true` agar cookie `secure` aktif.

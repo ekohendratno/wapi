@@ -8,7 +8,7 @@
     "dev": "nodemon index.js",
     "prod": "NODE_ENV=production node index.js",
     "lint": "node scripts/check-syntax.js",
-    "test": "node scripts/check-syntax.js && node scripts/test-security.js && node scripts/test-antiban.js && node scripts/test-throttle.js"
+    "test": "node scripts/check-syntax.js && node scripts/test-security.js && node scripts/test-antiban.js && node scripts/test-message-pipeline.js && node scripts/test-session-recovery.js && node scripts/test-throttle.js"
   },
   "keywords": [
     "whatsapp",

@@ -32,7 +32,7 @@ module.exports = ({ sessionManager, messageManager }) => {
   });
 
   router.post("/optin", async (req, res) => {
-    if (String(process.env.FEATURE_OPT_IN) !== "1") {
+    if (String(process.env.FEATURE_OPT_IN) === "0") {
       return res.status(403).json({
         status: false,
         message: "Fitur Opt-In sedang dinonaktifkan.",

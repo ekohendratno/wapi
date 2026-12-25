@@ -1,5 +1,5 @@
 <%
-  const totalAllTime = (countMessage ? (countMessage.sent || 0) + (countMessage.pending || 0) + (countMessage.failed || 0) + (countMessage.processing || 0) : 0);
+  const totalAllTime = (countMessage ? (countMessage.sent || 0) + (countMessage.pending || 0) + (countMessage.failed || 0) + (countMessage.processing || 0) + (countMessage.unknown || 0) : 0);
   const dash = dashboard || {};
   const today = dash.today || {};
   const week = dash.week || {};

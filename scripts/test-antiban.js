@@ -17,10 +17,35 @@ function ok(name, cond) {
 }
 
 function makeSM(inboxRows = []) {
+  const accountState = {
+    id: 1,
+    send_blocked: 0,
+    send_block_reason: null,
+    send_paused_until: null,
+    send_pause_reason: null,
+    send_restricted_until: null,
+    send_pause_remaining_ms: 0,
+    send_restricted_remaining_ms: 0,
+  };
   const pool = {
-    query: async (sql) => {
-      if (String(sql).includes("inbox_messages")) return [inboxRows];
-      if (String(sql).includes("FROM messages")) return [[]];
+    accountState,
+    query: async (sql, params = []) => {
+      const query = String(sql).replace(/\s+/g, " ").trim().toLowerCase();
+      if (query.includes("join devices root")) return [[accountState]];
+      if (query.startsWith("update devices set send_blocked")) {
+        [accountState.send_blocked, accountState.send_block_reason] = params;
+        return [{ affectedRows: 1 }];
+      }
+      if (query.startsWith("update devices set send_paused_until")) {
+        [accountState.send_paused_until, accountState.send_pause_reason] = params;
+        return [{ affectedRows: 1 }];
+      }
+      if (query.startsWith("update devices set send_restricted_until")) {
+        [accountState.send_restricted_until] = params;
+        return [{ affectedRows: 1 }];
+      }
+      if (query.includes("inbox_messages")) return [inboxRows];
+      if (query.includes("from messages")) return [[]];
       return [[]];
     },
   };
@@ -78,7 +103,7 @@ function makeSM(inboxRows = []) {
     threwBatch = e.reason === "batch_pause";
   }
   ok("batch pause blocks next send", threwBatch);
-  const state = sm.getSendState("dev2");
+  const state = await sm.getSendState("dev2");
   ok("getSendState reports pause", state.pauseRemainingMs > 0 && state.batchSize === 3);
 
   // --- handleSendError classifies 463 / 475 / 429 without tearing down ---
@@ -94,10 +119,41 @@ function makeSM(inboxRows = []) {
 
   const e429 = await sm.handleSendError("dev3", { output: { statusCode: 429 } });
   ok("handleSendError(429) -> rate_limited", e429?.reason === "rate_limited");
+  ok("429 pause is stored at account-family level", sm.pool.accountState.send_pause_reason === "rate_limited");
 
   const e403 = await sm.handleSendError("dev3", { output: { statusCode: 403 } });
   ok("handleSendError(403) -> null (permanent, no defer)", e403 === null);
   ok("403 marks session error", sm.sessions.dev3.error === true);
+  ok("403 opens persistent account-family circuit", sm.pool.accountState.send_blocked === 1);
+  let blockedByCircuit = false;
+  try {
+    await sm.assertAccountCanSend("dev3", false);
+  } catch (e) {
+    blockedByCircuit = e.code === "WA_SEND_ACCOUNT_BLOCKED";
+  }
+  ok("persistent 403 circuit prevents sends", blockedByCircuit);
+  await sm._markRestricted("dev3", "test restriction");
+  ok("later cooldown updates do not clear a permanent 403 circuit", sm.pool.accountState.send_blocked === 1);
+
+  sm = makeSM();
+  let autoReplyAttempts = 0;
+  sm.sessions.dev6 = {
+    connected: true,
+    deviceId: 6,
+    socket: {
+      sendMessage: async () => {
+        autoReplyAttempts++;
+        throw new Error("connection lost after write");
+      },
+    },
+  };
+  let unknownAutoReply = false;
+  try {
+    await sm.sendSessionMessage("dev6", "628123@s.whatsapp.net", { text: "Reply" });
+  } catch (e) {
+    unknownAutoReply = e.code === "WA_SEND_UNKNOWN";
+  }
+  ok("automatic reply with ambiguous outcome is not sent again", unknownAutoReply && autoReplyAttempts === 1);
 
   // --- isNewContact: inbound history => existing ---
   let sm2 = makeSM([{ 1: 1 }]);

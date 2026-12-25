@@ -1,0 +1,7 @@
+node_version: "20"
+secured: true
+services:
+  - mysql
+proxy:
+  command: npm run start
+  port: 3000

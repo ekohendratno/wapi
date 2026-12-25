@@ -87,7 +87,7 @@ module.exports = ({ sessionManager, deviceManager, billingManager }) => {
       }
       const state =
         sessionManager && typeof sessionManager.getSendState === "function"
-          ? sessionManager.getSendState(deviceKey)
+          ? await sessionManager.getSendState(deviceKey)
           : null;
       return res.json({ status: true, data: state });
     } catch (error) {

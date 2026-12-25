@@ -182,6 +182,7 @@ const cronManager = new CronManager(
 const cronGroupManager = new CronGroupManager(pool, sessionManager);
 const SessionWatcher = require("./lib/SessionWatcher");
 const sessionWatcher = new SessionWatcher(sessionManager, deviceManager, folderSession);
+let sessionInitialization = { total: 0, initialized: 0, failed: 0 };
 
 app.get("/asset/sessions/:key/qr.png", async (req, res) => {
   try {
@@ -417,6 +418,7 @@ app.get("/health", async (req, res) => {
       timestamp: new Date().toISOString(),
       database: "connected",
       active_sessions: activeSessions,
+      session_initialization: sessionInitialization,
       uptime: process.uptime(),
     });
   } catch (err) {
@@ -475,8 +477,16 @@ const startServer = async () => {
 
     // 2. Initialize Sessions (Parallel loading happens inside)
     console.log("🔄 Initializing Sessions...");
-    await sessionManager.initSessions();
-    console.log("✅ Sessions initialized.");
+    sessionInitialization = await sessionManager.initSessions();
+    if (sessionInitialization.failed > 0) {
+      console.warn(
+        `⚠️ Sessions partially initialized: ${sessionInitialization.initialized}/${sessionInitialization.total}; ${sessionInitialization.failed} failed. Web service will continue.`,
+      );
+    } else {
+      console.log(
+        `✅ Sessions initialized: ${sessionInitialization.initialized}/${sessionInitialization.total}.`,
+      );
+    }
 
     // 3. Initialize Crons
     console.log("🔄 Initializing Crons...");

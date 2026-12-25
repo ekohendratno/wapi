@@ -8,19 +8,25 @@
 </div>
 
 <div class="row mb-4">
-  <div class="col-md-4">
+  <div class="col-md-3">
     <div class="stat-card">
       <h5>Pending</h5>
       <h2 class="text-secondary"><%= stats.pending || 0 %></h2>
     </div>
   </div>
-  <div class="col-md-4">
+  <div class="col-md-3">
+    <div class="stat-card">
+      <h5>Unknown — perlu verifikasi</h5>
+      <h2 class="text-info"><%= stats.unknown || 0 %></h2>
+    </div>
+  </div>
+  <div class="col-md-3">
     <div class="stat-card">
       <h5>Processing</h5>
       <h2 class="text-warning"><%= stats.processing || 0 %></h2>
     </div>
   </div>
-  <div class="col-md-4">
+  <div class="col-md-3">
     <div class="stat-card">
       <h5>Failed</h5>
       <h2 class="text-danger"><%= stats.failed || 0 %></h2>
@@ -29,10 +35,14 @@
 </div>
 
 <div class="stat-card">
+  <div class="alert alert-info py-2">
+    Pesan berstatus <strong>unknown</strong> tidak di-retry otomatis. Verifikasi riwayat pada WhatsApp sebelum mengambil tindakan manual.
+  </div>
   <div class="d-flex justify-content-between align-items-center mb-3">
     <h5 class="mb-0">Antrean Aktif</h5>
     <select id="queueStatus" class="form-control" style="max-width: 180px" onchange="loadQueue()">
       <option value="failed">Failed</option>
+      <option value="unknown">Unknown — verifikasi manual</option>
       <option value="pending">Pending</option>
       <option value="processing">Processing</option>
       <option value="all">Semua</option>
@@ -73,7 +83,7 @@
   }
 
   function statusBadge(status) {
-    const map = { pending: "secondary", processing: "warning", failed: "danger" };
+    const map = { pending: "secondary", processing: "warning", failed: "danger", unknown: "info" };
     return `<span class="badge bg-${map[status] || "info"}">${status}</span>`;
   }
 

@@ -10,13 +10,13 @@ module.exports = ({ pool }) => {
         `
           SELECT status, COUNT(*) AS total
           FROM messages
-          WHERE uid = ? AND status IN ('pending', 'processing', 'failed')
+          WHERE uid = ? AND status IN ('pending', 'processing', 'failed', 'unknown')
           GROUP BY status
         `,
         [uid],
       );
 
-      const stats = { pending: 0, processing: 0, failed: 0 };
+      const stats = { pending: 0, processing: 0, failed: 0, unknown: 0 };
       counts.forEach((row) => {
         stats[row.status] = row.total;
       });
@@ -36,7 +36,7 @@ module.exports = ({ pool }) => {
     try {
       const uid = req.session.user.uid;
       const status = String(req.query.status || "failed");
-      const allowedStatuses = ["pending", "processing", "failed", "all"];
+      const allowedStatuses = ["pending", "processing", "failed", "unknown", "all"];
       if (!allowedStatuses.includes(status)) {
         return res
           .status(400)
@@ -44,7 +44,7 @@ module.exports = ({ pool }) => {
       }
 
       const params = [uid];
-      let where = "m.uid = ? AND m.status IN ('pending','processing','failed')";
+      let where = "m.uid = ? AND m.status IN ('pending','processing','failed','unknown')";
       if (status !== "all") {
         where += " AND m.status = ?";
         params.push(status);

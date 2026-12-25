@@ -300,6 +300,15 @@
             >Failed</a
           >
         </li>
+        <li class="nav-item">
+          <a
+            class="nav-link"
+            href="#"
+            data-status="unknown"
+            onclick="setActiveTab(this)"
+            >Unknown — verifikasi</a
+          >
+        </li>
       </ul>
       <div class="row mb-3">
         <div class="col-md-12">
@@ -563,6 +572,7 @@
               processing: "warning",
               sent: "success",
               failed: "danger",
+              unknown: "info",
               pending: "secondary",
             }[message.status] || "secondary";
           let optInStatus = message.opt_in_status || "pending";
@@ -592,7 +602,7 @@
           // Alasan gagal/tunda dari kolom `response` (ops, tanpa menampilkan isi pesan).
           const reason = extractReason(message.response);
           const reasonHtml =
-            reason && (message.status === "failed" || message.status === "pending")
+            reason && ["failed", "pending", "unknown"].includes(message.status)
               ? `<div class="message-meta text-danger mt-1" title="${escapeHtml(reason)}">${escapeHtml(reason)}</div>`
               : "";
 
@@ -742,7 +752,8 @@
     const pending = Number(week.pending || 0);
     const processing = Number(week.processing || 0);
     const failed = Number(week.failed || 0);
-    const total = Number(week.total || sent + pending + processing + failed);
+    const unknown = Number(week.unknown || 0);
+    const total = Number(week.total || sent + pending + processing + failed + unknown);
     const successRate = Number(week.successRate || 0);
 
     $("#successRateLabel").text(`${successRate}%`);
@@ -752,14 +763,14 @@
       .toggleClass("bg-warning", successRate >= 70 && successRate < 90)
       .toggleClass("bg-success", successRate >= 90 || total === 0);
 
-    const queueTotal = pending + processing + failed;
+    const queueTotal = pending + processing + failed + unknown;
     $("#queueHealthLabel").text(`${queueTotal} antrean`);
     const pct = (value) => queueTotal > 0 ? `${Math.round((value / queueTotal) * 100)}%` : "0%";
     $("#queuePendingBar").css("width", pct(pending));
     $("#queueProcessingBar").css("width", pct(processing));
-    $("#queueFailedBar").css("width", pct(failed));
+    $("#queueFailedBar").css("width", pct(failed + unknown));
 
-    renderStatusChart({ sent, pending, processing, failed });
+    renderStatusChart({ sent, pending, processing, failed, unknown });
     renderFailedReasons(insights.failedReasons || []);
   }
 
@@ -767,7 +778,7 @@
     const canvas = document.getElementById("messageStatusChart");
     if (!canvas || typeof Chart === "undefined") return;
 
-    const chartData = [counts.sent, counts.pending, counts.processing, counts.failed];
+    const chartData = [counts.sent, counts.pending, counts.processing, counts.failed, counts.unknown];
     if (messageStatusChart) {
       messageStatusChart.data.datasets[0].data = chartData;
       messageStatusChart.update();
@@ -777,10 +788,10 @@
     messageStatusChart = new Chart(canvas.getContext("2d"), {
       type: "doughnut",
       data: {
-        labels: ["Sent", "Pending", "Processing", "Failed"],
+        labels: ["Sent", "Pending", "Processing", "Failed", "Unknown"],
         datasets: [{
           data: chartData,
-          backgroundColor: ["#198754", "#6c757d", "#ffc107", "#dc3545"],
+          backgroundColor: ["#198754", "#6c757d", "#ffc107", "#dc3545", "#0dcaf0"],
           borderWidth: 0,
         }],
       },
